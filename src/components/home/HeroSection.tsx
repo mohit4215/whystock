@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, TrendingUp, ArrowRight, Sparkles } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -10,7 +10,7 @@ const SUGGESTIONS = [
 ]
 
 const STATS = [
-  { label: 'Stocks Covered', value: '2,000+' },
+  { label: 'Stocks Covered', value: '2,225+' },
   { label: 'AI Analyses', value: '50K+' },
   { label: 'Accuracy Score', value: '94%' },
   { label: 'Active Users', value: '12K+' },
@@ -19,7 +19,30 @@ const STATS = [
 export function HeroSection() {
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
+  const [results, setResults] = useState<{ symbol: string; name: string; exchange: string }[]>([])
   const router = useRouter()
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!q) {
+      setResults([])
+      return
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=6`)
+        if (res.ok) {
+          const data = await res.json()
+          setResults(data.results || [])
+        }
+      } catch {
+        // fallback
+      }
+    }, 120)
+
+    return () => clearTimeout(timer)
+  }, [query])
 
   const handleSearch = (q?: string) => {
     const symbol = (q || query).trim().toUpperCase()
@@ -53,7 +76,7 @@ export function HeroSection() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-500/10 border border-brand-500/30 text-brand-400 text-sm font-medium mb-8"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          Powered by GPT-4o · NSE & BSE
+          Powered by GPT-4o · NSE & BSE · HiTrade Risk Copilot
           <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse" />
         </motion.div>
 
@@ -118,6 +141,29 @@ export function HeroSection() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Dynamic Search Dropdown */}
+          {query.trim() && results.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-2 glass-card border border-white/[0.15] rounded-2xl overflow-hidden shadow-2xl z-50 text-left backdrop-blur-2xl bg-surface/95">
+              {results.map((r) => (
+                <button
+                  key={r.symbol}
+                  onClick={() => handleSearch(r.symbol)}
+                  className="w-full flex items-center justify-between px-5 py-3 hover:bg-brand-500/15 border-b border-white/[0.05] last:border-0 transition-colors group"
+                >
+                  <div>
+                    <span className="font-bold text-text-primary text-sm group-hover:text-brand-400">
+                      {r.symbol}
+                    </span>
+                    <p className="text-xs text-text-secondary truncate max-w-md">{r.name}</p>
+                  </div>
+                  <span className="text-xs text-brand-400 font-semibold px-2 py-0.5 rounded bg-brand-500/10">
+                    {r.exchange}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </motion.div>
 
         {/* Quick Suggestions */}

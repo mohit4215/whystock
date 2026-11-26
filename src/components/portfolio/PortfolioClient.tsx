@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { PieChart, Sparkles, Plus, Trash2, X } from 'lucide-react'
+import { PieChart, Sparkles, Plus, Trash2, X, RefreshCw, TrendingUp, TrendingDown, ShieldAlert, ArrowUpRight, User } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { useAuth } from '@/contexts/AuthContext'
 
 interface Holding {
   symbol: string
@@ -11,6 +12,8 @@ interface Holding {
   qty: number
   avgCost: number
   price: number
+  currentValue: number
+  investedValue: number
   pnl: number
   pnlPct: number
   weight: number
@@ -18,225 +21,310 @@ interface Holding {
   risk: 'low' | 'medium' | 'high'
 }
 
-const DEFAULT_HOLDINGS: Holding[] = [
-  { symbol: 'RELIANCE', name: 'Reliance Industries', qty: 50, avgCost: 2850, price: 2987.45, pnl: 6872.5, pnlPct: 4.82, weight: 35, sector: 'Energy', risk: 'low' },
-  { symbol: 'TATAMOTORS', name: 'Tata Motors', qty: 150, avgCost: 920, price: 987.65, pnl: 10147.5, pnlPct: 7.35, weight: 32, sector: 'Automobile', risk: 'low' },
-  { symbol: 'INFY', name: 'Infosys', qty: 60, avgCost: 1580, price: 1654.80, pnl: 4488.0, pnlPct: 4.73, weight: 22, sector: 'IT', risk: 'medium' },
-  { symbol: 'WIPRO', name: 'Wipro Ltd', qty: 100, avgCost: 510, price: 492.30, pnl: -1770.0, pnlPct: -3.47, weight: 11, sector: 'IT', risk: 'high' },
-]
+interface PortfolioSummary {
+  totalValue: number
+  totalInvested: number
+  totalPnl: number
+  totalPnlPct: number
+}
+
+const SECTORS = ['Banking', 'IT', 'Energy', 'Automobile', 'Pharma', 'FMCG', 'Metals', 'Infra', 'General']
 
 export function PortfolioClient() {
-  const [holdings, setHoldings] = useState<Holding[]>(DEFAULT_HOLDINGS)
+  const { user } = useAuth()
+  const [holdings, setHoldings] = useState<Holding[]>([])
+  const [summary, setSummary] = useState<PortfolioSummary>({
+    totalValue: 0,
+    totalInvested: 0,
+    totalPnl: 0,
+    totalPnlPct: 0,
+  })
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [showModal, setShowModal] = useState(false)
+
+  // Add holding form state
   const [symbol, setSymbol] = useState('')
+  const [stockName, setStockName] = useState('')
   const [qty, setQty] = useState('')
   const [avgCost, setAvgCost] = useState('')
   const [sector, setSector] = useState('Banking')
+  const [suggestions, setSuggestions] = useState<{ symbol: string; name: string }[]>([])
+
+  const fetchPortfolio = async () => {
+    try {
+      const res = await fetch('/api/portfolio')
+      if (res.ok) {
+        const data = await res.json()
+        setHoldings(data.holdings || [])
+        if (data.summary) {
+          setSummary(data.summary)
+        }
+      }
+    } catch {
+      toast.error('Failed to load portfolio')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
-    const saved = localStorage.getItem('stocklens_portfolio')
-    if (saved) {
-      try { setHoldings(JSON.parse(saved)) } catch {}
-    }
+    fetchPortfolio()
   }, [])
 
-  const updateHoldings = (newHoldings: Holding[]) => {
-    // Recalculate weights
-    const totalVal = newHoldings.reduce((acc, h) => acc + h.price * h.qty, 0)
-    const reweighted = newHoldings.map(h => ({
-      ...h,
-      weight: totalVal > 0 ? Math.round(((h.price * h.qty) / totalVal) * 100) : 0,
-    }))
-    setHoldings(reweighted)
-    localStorage.setItem('stocklens_portfolio', JSON.stringify(reweighted))
+  // Autocomplete search inside add modal
+  useEffect(() => {
+    const q = symbol.trim()
+    if (!q || q.length < 1) {
+      setSuggestions([])
+      return
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=5`)
+        if (res.ok) {
+          const data = await res.json()
+          setSuggestions(data.results || [])
+        }
+      } catch {}
+    }, 120)
+
+    return () => clearTimeout(timer)
+  }, [symbol])
+
+  const removeHolding = async (sym: string) => {
+    try {
+      const res = await fetch(`/api/portfolio?symbol=${encodeURIComponent(sym)}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        toast.success(`Removed ${sym} from portfolio`)
+        fetchPortfolio()
+      } else {
+        toast.error('Failed to remove holding')
+      }
+    } catch {
+      toast.error('Error removing holding')
+    }
   }
 
-  const removeHolding = (sym: string) => {
-    const updated = holdings.filter(h => h.symbol !== sym)
-    updateHoldings(updated)
-    toast.success(`Removed ${sym} from portfolio`)
-  }
-
-  const addHolding = (e: React.FormEvent) => {
+  const addHolding = async (e: React.FormEvent) => {
     e.preventDefault()
     const sym = symbol.trim().toUpperCase()
     const quantity = parseInt(qty, 10)
     const cost = parseFloat(avgCost)
     if (!sym || !quantity || !cost) return
 
-    const currentPrice = +(cost * (1 + (Math.random() * 0.1 - 0.03))).toFixed(2)
-    const pnl = +((currentPrice - cost) * quantity).toFixed(2)
-    const pnlPct = +(((currentPrice - cost) / cost) * 100).toFixed(2)
+    try {
+      const res = await fetch('/api/portfolio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: sym,
+          name: stockName || `${sym} Limited`,
+          qty: quantity,
+          avgCost: cost,
+          sector,
+        }),
+      })
 
-    const newHolding: Holding = {
-      symbol: sym,
-      name: `${sym} Ltd`,
-      qty: quantity,
-      avgCost: cost,
-      price: currentPrice,
-      pnl,
-      pnlPct,
-      weight: 0,
-      sector,
-      risk: pnlPct >= 0 ? 'low' : 'medium',
+      if (res.ok) {
+        toast.success(`Added ${sym} (${quantity} shares) to portfolio`)
+        setSymbol('')
+        setStockName('')
+        setQty('')
+        setAvgCost('')
+        setSuggestions([])
+        setShowModal(false)
+        fetchPortfolio()
+      } else {
+        toast.error('Failed to add holding')
+      }
+    } catch {
+      toast.error('Error adding holding')
     }
-
-    updateHoldings([...holdings, newHolding])
-    toast.success(`Added ${quantity} shares of ${sym}`)
-    setSymbol('')
-    setQty('')
-    setAvgCost('')
-    setShowModal(false)
   }
 
-  const totalValue = holdings.reduce((acc, h) => acc + h.price * h.qty, 0)
-  const totalCost  = holdings.reduce((acc, h) => acc + h.avgCost * h.qty, 0)
-  const totalPnl   = totalValue - totalCost
-  const totalPnlPct= totalCost > 0 ? (totalPnl / totalCost) * 100 : 0
-
-  const strongest = holdings.length ? [...holdings].sort((a, b) => b.pnlPct - a.pnlPct)[0] : null
-  const weakest   = holdings.length ? [...holdings].sort((a, b) => a.pnlPct - b.pnlPct)[0] : null
+  const isProfit = summary.totalPnl >= 0
 
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-text-primary tracking-tight flex items-center gap-2.5">
-            <PieChart className="w-8 h-8 text-brand-400" /> AI Portfolio Health
-          </h1>
-          <p className="text-text-muted text-sm mt-1">AI continuously scans your holdings for risks &amp; opportunities</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-black text-text-primary tracking-tight">Portfolio</h1>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-bull/15 text-bull border border-bull/30">
+              Live Real-Time P&amp;L
+            </span>
+            {user && (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-brand-500/15 text-brand-400 border border-brand-500/25 flex items-center gap-1">
+                <User className="w-3 h-3" /> {user.name}
+              </span>
+            )}
+          </div>
+          <p className="text-text-muted text-sm mt-1">
+            Real-time portfolio valuation, risk weighting, and P&amp;L across all your holdings
+          </p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn-primary shrink-0 text-sm py-2.5 px-4 rounded-xl">
-          <Plus className="w-4 h-4" /> Add Holding
-        </button>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => {
+              setRefreshing(true)
+              fetchPortfolio()
+            }}
+            disabled={refreshing}
+            className="btn-ghost px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-white/[0.08]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh Quotes
+          </button>
+          <button
+            onClick={() => setShowModal(true)}
+            className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" /> Add Holding
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="glass-card p-6">
-          <div className="text-xs text-text-muted mb-1">Total Current Value</div>
-          <div className="text-3xl font-black tabular-nums text-text-primary mb-2">
-            ₹{totalValue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="glass-card p-5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Total Portfolio Value</span>
+          <div className="text-2xl font-black text-text-primary mt-1.5 tabular-nums">
+            ₹{summary.totalValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
-          <div className={`text-sm font-bold tabular-nums ${totalPnl >= 0 ? 'text-bull' : 'text-bear'}`}>
-            {totalPnl >= 0 ? '+' : ''}₹{totalPnl.toLocaleString('en-IN')} ({totalPnlPct >= 0 ? '+' : ''}{totalPnlPct.toFixed(2)}%)
-          </div>
+          <span className="text-[11px] text-text-muted mt-1 block">Live market price</span>
         </div>
 
-        <div className="glass-card p-6 border-brand-500/30">
-          <div className="flex items-center gap-2 text-xs font-semibold text-brand-400 uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5" /> AI Health Score
+        <div className="glass-card p-5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Total Invested</span>
+          <div className="text-2xl font-black text-text-primary mt-1.5 tabular-nums">
+            ₹{summary.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
-          <div className="text-3xl font-black text-text-primary mb-2">
-            {holdings.length ? Math.min(95, Math.max(40, Math.round(75 + totalPnlPct))) : 0} / 100
-          </div>
-          <div className="text-xs text-text-secondary">Good diversification. AI automated risk score updated daily.</div>
+          <span className="text-[11px] text-text-muted mt-1 block">{holdings.length} Active Positions</span>
         </div>
 
-        <div className="glass-card p-6">
-          <div className="text-xs text-text-muted mb-1">AI Recommendation</div>
-          <div className="text-sm font-bold text-bull mb-1">
-            {totalPnlPct >= 0 ? 'Maintain Core Positions' : 'Risk Rebalancing Advised'}
+        <div className={`glass-card p-5 border ${isProfit ? 'border-bull/20 bg-bull/[0.03]' : 'border-bear/20 bg-bear/[0.03]'}`}>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Total Profit / Loss</span>
+          <div className={`text-2xl font-black mt-1.5 tabular-nums flex items-center gap-1 ${isProfit ? 'text-bull' : 'text-bear'}`}>
+            {isProfit ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+            {isProfit ? '+' : ''}₹{summary.totalPnl.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
-          <div className="text-xs text-text-secondary leading-relaxed">
-            {weakest && weakest.pnlPct < 0
-              ? `Watch ${weakest.symbol} near EMA 200 support. Reallocate underperforming capital into strong sectors.`
-              : 'Portfolio structure is healthy with positive risk-adjusted returns.'}
+          <span className={`text-[11px] font-semibold mt-1 block ${isProfit ? 'text-bull' : 'text-bear'}`}>
+            {isProfit ? '+' : ''}{summary.totalPnlPct.toFixed(2)}% overall return
+          </span>
+        </div>
+
+        <div className="glass-card p-5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Concentration Risk</span>
+          <div className="text-2xl font-black text-brand-400 mt-1.5 flex items-center gap-1.5">
+            <PieChart className="w-5 h-5" />
+            {holdings.some((h) => h.weight > 40) ? 'High' : 'Balanced'}
           </div>
+          <span className="text-[11px] text-text-muted mt-1 block">
+            {holdings.length > 0 ? `Top: ${holdings[0]?.symbol} (${holdings[0]?.weight}%)` : 'Diversified'}
+          </span>
         </div>
       </div>
 
-      {/* AI Portfolio Diagnosis */}
-      {holdings.length > 0 && (
-        <div className="glass-card p-6 border-brand-500/20">
-          <div className="section-title mb-4">
-            <Sparkles className="w-4 h-4 text-brand-400" /> AI Portfolio Diagnosis
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {strongest && (
-              <div className="p-4 rounded-xl bg-bull/10 border border-bull/20">
-                <div className="text-xs font-semibold text-bull uppercase tracking-wider mb-1">Strongest Holding</div>
-                <div className="font-bold text-text-primary text-base">{strongest.symbol} ({strongest.pnlPct >= 0 ? '+' : ''}{strongest.pnlPct.toFixed(2)}%)</div>
-                <p className="text-xs text-text-secondary mt-1">Leading upside momentum and outperforming sector average.</p>
-              </div>
-            )}
-            {weakest && (
-              <div className="p-4 rounded-xl bg-bear/10 border border-bear/20">
-                <div className="text-xs font-semibold text-bear uppercase tracking-wider mb-1">Weakest Holding</div>
-                <div className="font-bold text-text-primary text-base">{weakest.symbol} ({weakest.pnlPct.toFixed(2)}%)</div>
-                <p className="text-xs text-text-secondary mt-1">Facing technical headwinds. Monitor support levels closely.</p>
-              </div>
-            )}
-            <div className="p-4 rounded-xl bg-warn/10 border border-warn/20">
-              <div className="text-xs font-semibold text-warn uppercase tracking-wider mb-1">Diversification</div>
-              <div className="font-bold text-text-primary text-base">{new Set(holdings.map(h => h.sector)).size} Sectors Covered</div>
-              <p className="text-xs text-text-secondary mt-1">Balanced allocation across key market segments.</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Holdings Table */}
-      <div className="glass-card p-6">
-        <div className="section-title mb-4">Holdings ({holdings.length})</div>
-        {holdings.length === 0 ? (
-          <div className="text-center py-12 text-text-muted">
-            No holdings added yet. Click &quot;Add Holding&quot; to track your portfolio.
+      <div className="glass-card overflow-hidden border border-white/[0.08]">
+        {loading ? (
+          <div className="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin text-brand-400" /> Calculating live portfolio P&amp;L...
+          </div>
+        ) : holdings.length === 0 ? (
+          <div className="p-12 text-center space-y-3">
+            <PieChart className="w-10 h-10 text-text-muted mx-auto opacity-40" />
+            <h3 className="font-bold text-base text-text-primary">No positions added</h3>
+            <p className="text-xs text-text-muted max-w-sm mx-auto">
+              Add your purchased stocks with quantity and average price to track live real-time returns
+            </p>
+            <button onClick={() => setShowModal(true)} className="btn-primary px-4 py-2 text-xs rounded-xl mt-2">
+              Add Position
+            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="text-left border-b border-white/[0.06]">
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">Stock</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">Qty</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">Avg Cost</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">Price</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">P&amp;L</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase">Weight</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase text-right">Actions</th>
+                <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-wider text-text-muted">
+                  <th className="py-3.5 px-5 font-semibold">Stock</th>
+                  <th className="py-3.5 px-4 font-semibold">Qty</th>
+                  <th className="py-3.5 px-4 font-semibold">Avg Cost</th>
+                  <th className="py-3.5 px-4 font-semibold">Live Price</th>
+                  <th className="py-3.5 px-4 font-semibold">Current Value</th>
+                  <th className="py-3.5 px-4 font-semibold">Live P&amp;L</th>
+                  <th className="py-3.5 px-4 font-semibold">Weight</th>
+                  <th className="py-3.5 px-5 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {holdings.map(h => (
-                  <tr key={h.symbol} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4">
-                      <Link href={`/stock/${h.symbol}`} className="hover:text-brand-400 transition-colors">
-                        <div className="font-bold text-text-primary">{h.symbol}</div>
-                        <div className="text-xs text-text-muted">{h.name}</div>
-                      </Link>
-                    </td>
-                    <td className="py-4 font-semibold tabular-nums">{h.qty}</td>
-                    <td className="py-4 tabular-nums text-text-secondary">₹{h.avgCost}</td>
-                    <td className="py-4 font-bold tabular-nums">₹{h.price.toLocaleString('en-IN')}</td>
-                    <td className={`py-4 font-bold tabular-nums ${h.pnl >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {h.pnl >= 0 ? '+' : ''}₹{h.pnl.toLocaleString('en-IN')} ({h.pnlPct >= 0 ? '+' : ''}{h.pnlPct.toFixed(2)}%)
-                    </td>
-                    <td className="py-4">
-                      <div className="flex items-center gap-2">
-                        <div className="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                          <div className="h-full bg-brand-500 rounded-full" style={{ width: `${h.weight}%` }} />
-                        </div>
-                        <span className="text-xs text-text-muted">{h.weight}%</span>
-                      </div>
-                    </td>
-                    <td className="py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link href={`/stock/${h.symbol}`} className="btn-ghost text-xs px-3 py-1.5">
-                          Analyze
+                {holdings.map((h) => {
+                  const isUp = h.pnl >= 0
+                  return (
+                    <tr key={h.symbol} className="hover:bg-white/[0.02] transition-colors group">
+                      <td className="py-4 px-5">
+                        <Link href={`/stock/${h.symbol}`} className="block">
+                          <span className="font-bold text-text-primary text-sm group-hover:text-brand-400 transition-colors">
+                            {h.symbol}
+                          </span>
+                          <p className="text-xs text-text-secondary truncate max-w-[200px]">{h.name}</p>
                         </Link>
-                        <button
-                          onClick={() => removeHolding(h.symbol)}
-                          className="btn-ghost p-2 text-bear hover:bg-bear/10 rounded-lg transition-colors"
-                          title="Remove holding"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-4 px-4 font-bold text-text-primary tabular-nums text-xs">
+                        {h.qty}
+                      </td>
+                      <td className="py-4 px-4 tabular-nums text-text-secondary text-xs">
+                        ₹{h.avgCost.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-4 px-4 tabular-nums font-bold text-text-primary text-xs">
+                        ₹{h.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-4 px-4 tabular-nums font-semibold text-text-primary text-xs">
+                        ₹{(h.currentValue || h.price * h.qty).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className={`font-bold tabular-nums text-xs ${isUp ? 'text-bull' : 'text-bear'}`}>
+                          {isUp ? '+' : ''}₹{h.pnl.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        </div>
+                        <span className={`text-[10px] font-semibold ${isUp ? 'text-bull' : 'text-bear'}`}>
+                          {isUp ? '+' : ''}{h.pnlPct.toFixed(2)}%
+                        </span>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-2">
+                          <div className="w-12 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div className="h-full bg-brand-500 rounded-full" style={{ width: `${Math.min(100, h.weight)}%` }} />
+                          </div>
+                          <span className="text-xs text-text-muted font-mono">{h.weight}%</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/stock/${h.symbol}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-brand-500/20 text-xs font-semibold text-text-secondary hover:text-brand-400 border border-white/[0.06] transition-colors"
+                          >
+                            Analyze
+                          </Link>
+                          <button
+                            onClick={() => removeHolding(h.symbol)}
+                            className="p-1.5 text-text-muted hover:text-bear hover:bg-bear/10 rounded-lg transition-colors"
+                            title="Delete Position"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -245,72 +333,111 @@ export function PortfolioClient() {
 
       {/* Add Holding Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card max-w-md w-full p-6 relative border-white/[0.14] animate-slide-up">
-            <button onClick={() => setShowModal(false)} className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-text-primary">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card max-w-md w-full p-6 relative border-white/[0.14] animate-slide-up shadow-2xl">
+            <button
+              onClick={() => {
+                setShowModal(false)
+                setSuggestions([])
+              }}
+              className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-text-primary"
+            >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-xl font-bold text-text-primary mb-4">Add Holding</h3>
+
+            <h3 className="text-xl font-black text-text-primary mb-4 flex items-center gap-2">
+              <Plus className="w-5 h-5 text-brand-400" /> Add Portfolio Position
+            </h3>
+
             <form onSubmit={addHolding} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-text-muted mb-1">Stock Symbol</label>
+              <div className="relative">
+                <label className="block text-xs font-semibold text-text-muted mb-1">
+                  Stock Symbol (Search 2,225+ NSE Stocks)
+                </label>
                 <input
                   type="text"
                   required
                   value={symbol}
-                  onChange={e => setSymbol(e.target.value)}
-                  placeholder="e.g. HDFCBANK, TCS, ICICIBANK"
-                  className="w-full px-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                  onChange={(e) => setSymbol(e.target.value)}
+                  placeholder="e.g. RELIANCE, TATAMOTORS, HDFCBANK"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.1] text-sm text-text-primary focus:outline-none focus:border-brand-500 font-semibold"
                 />
+
+                {/* Suggestions Dropdown */}
+                {suggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 glass-card border border-white/[0.15] rounded-xl overflow-hidden shadow-2xl z-50 max-h-48 overflow-y-auto bg-surface/95">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s.symbol}
+                        type="button"
+                        onClick={() => {
+                          setSymbol(s.symbol)
+                          setStockName(s.name)
+                          setSuggestions([])
+                        }}
+                        className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-brand-500/15 border-b border-white/[0.05] last:border-0 text-left transition-colors"
+                      >
+                        <span className="font-bold text-text-primary text-xs">{s.symbol}</span>
+                        <span className="text-[11px] text-text-secondary truncate max-w-[200px]">{s.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-text-muted mb-1">Quantity</label>
                   <input
                     type="number"
-                    required
                     min="1"
+                    required
                     value={qty}
-                    onChange={e => setQty(e.target.value)}
+                    onChange={(e) => setQty(e.target.value)}
                     placeholder="e.g. 50"
-                    className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-text-primary focus:outline-none focus:border-brand-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-text-muted mb-1">Avg Cost Price (₹)</label>
+                  <label className="block text-xs font-semibold text-text-muted mb-1">Average Buy Price (₹)</label>
                   <input
                     type="number"
+                    step="any"
+                    min="0.1"
                     required
-                    step="0.05"
                     value={avgCost}
-                    onChange={e => setAvgCost(e.target.value)}
-                    placeholder="e.g. 1650.50"
-                    className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                    onChange={(e) => setAvgCost(e.target.value)}
+                    placeholder="e.g. 1250"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-text-primary focus:outline-none focus:border-brand-500"
                   />
                 </div>
               </div>
+
               <div>
                 <label className="block text-xs font-semibold text-text-muted mb-1">Sector</label>
                 <select
                   value={sector}
-                  onChange={e => setSector(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-surface-100 border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                  onChange={(e) => setSector(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-text-primary focus:outline-none focus:border-brand-500"
                 >
-                  <option value="Banking">Banking</option>
-                  <option value="IT">IT Services</option>
-                  <option value="Automobile">Automobile</option>
-                  <option value="Energy">Energy</option>
-                  <option value="Pharma">Pharma</option>
-                  <option value="FMCG">FMCG</option>
-                  <option value="Metals">Metals</option>
+                  {SECTORS.map((s) => (
+                    <option key={s} value={s} className="bg-surface text-text-primary">
+                      {s}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="btn-ghost flex-1 py-2.5 text-sm">
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="btn-ghost flex-1 py-2.5 text-xs font-semibold"
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary flex-1 py-2.5 text-sm">
-                  Save Holding
+                <button type="submit" className="btn-primary flex-1 py-2.5 text-xs font-bold">
+                  Add to Portfolio
                 </button>
               </div>
             </form>

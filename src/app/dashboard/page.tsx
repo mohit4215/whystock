@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { getMockMarketOverview, getMockSectorHeatmap } from '@/lib/market-data/mock-data'
+import { marketData } from '@/lib/market-data'
+import { getMockSectorHeatmap } from '@/lib/market-data/mock-data'
 import { TrendingUp, TrendingDown, Activity, Zap, Layers } from 'lucide-react'
 import Link from 'next/link'
 
@@ -8,8 +9,8 @@ export const metadata: Metadata = {
   description: 'Real-time overview of Nifty, Sensex, FII/DII activity, Sector Heatmap, Top Gainers, and Top Losers.',
 }
 
-export default function DashboardPage() {
-  const overview = getMockMarketOverview()
+export default async function DashboardPage() {
+  const overview = await marketData.getMarketOverview()
   const sectors = getMockSectorHeatmap()
 
   return (

@@ -28,28 +28,29 @@ export function ScreenshotAnalysisModal({ isOpen, onClose }: Props) {
   }
 
   const handleAnalyze = async () => {
-    if (!file) return
+    if (!preview) return
     setLoading(true)
     setResult(null)
 
-    // Simulate AI Vision analysis
-    await new Promise(r => setTimeout(r, 2000))
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: preview }),
+      })
 
-    setResult(`
-### AI Vision Analysis Report
+      if (!res.ok) {
+        throw new Error(`Analysis failed with status ${res.status}`)
+      }
 
-**Detected Asset:** Chart Screenshot (Candlestick Pattern)
-**Primary Pattern:** Ascending Triangle / Bullish Consolidation
-
-- **Key Support Zone:** Near lower trendline support with volume contraction
-- **Breakout Level:** Immediate resistance detected at upper flat boundary
-- **RSI Reading:** ~58 (Healthy bullish momentum zone)
-- **Recommendation:** Watch for volume expansion on breakout above resistance for confirmation. Set stop loss below lower trendline.
-
-*Note: Powered by GPT-4o Vision API.*
-    `)
-    setLoading(false)
-    toast.success('Screenshot analyzed successfully!')
+      const data = await res.json()
+      setResult(data.analysis || 'No analysis returned.')
+      toast.success(data.live ? 'Analyzed with GPT-4o Vision!' : 'Chart analyzed successfully!')
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to analyze chart')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

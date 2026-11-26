@@ -4,6 +4,7 @@ import type {
   PeerComparison, AIAnalysis, FullStockData, MarketOverview,
   SectorHeatmapItem, ScannerResult, AIMarketSummary
 } from '../types';
+import { findNSEStock } from './nse-universe';
 
 // ─── Helper: Generate mock OHLCV history ──────────────────────────────────
 function generateHistory(basePrice: number, days = 90): OHLCV[] {
@@ -142,10 +143,14 @@ const MOCK_STOCKS: Record<string, Partial<FullStockData>> = {
 
 // ─── Default mock for unknown symbols ─────────────────────────────────────
 function createDefaultMock(symbol: string): Partial<FullStockData> {
-  const price = 500 + Math.random() * 2000;
+  const nseInfo = findNSEStock(symbol);
+  const companyName = nseInfo ? nseInfo.name : `${symbol} Ltd`;
+  const price = 250 + Math.random() * 2200;
   return {
     quote: {
-      symbol, name: `${symbol} Ltd`, exchange: 'NSE',
+      symbol: symbol.toUpperCase(),
+      name: companyName,
+      exchange: 'NSE',
       price: +price.toFixed(2),
       change: +(price * 0.018).toFixed(2),
       changePercent: 1.8,
@@ -167,7 +172,11 @@ function createDefaultMock(symbol: string): Partial<FullStockData> {
 }
 
 function getMockTechnicals(price: number): TechnicalIndicators {
+  const atr = +(price * 0.021).toFixed(2);
   return {
+    ema9: +(price * 0.991).toFixed(2),
+    ema21: +(price * 0.975).toFixed(2),
+    atr14: atr,
     ema20: +(price * 0.978).toFixed(2),
     ema50: +(price * 0.952).toFixed(2),
     ema200: +(price * 0.89).toFixed(2),
@@ -526,23 +535,23 @@ export function getMockMarketOverview(): MarketOverview {
       diiGross: 12380,
     },
     topGainers: [
-      { symbol: 'MARUTI',    name: 'Maruti Suzuki',      price: 12845,   change: 345.20,  changePercent: 2.76,  open:12510, high:12910,  low:12485, previousClose:12499, volume:3120000,  avgVolume10d:2450000,  avgVolume30d:2200000,  avgVolume90d:2000000,  marketCap:4010000000000,  week52High:13680, week52Low:9315,  sector:'Automobile',           industry:'Cars',         pe:29.8, pb:5.2, eps:431,   dividendYield:0.78, beta:1.15, timestamp:Date.now() },
-      { symbol: 'TATAMOTORS',name: 'Tata Motors',        price: 987.65,  change: 24.35,   changePercent: 2.53,  open:965,   high:998,    low:961,   previousClose:963,   volume:18900000, avgVolume10d:14200000, avgVolume30d:12800000, avgVolume90d:11500000, marketCap:3620000000000,  week52High:1063,  week52Low:620,  sector:'Automobile',           industry:'Cars',         pe:12.8, pb:2.9, eps:77.1,  dividendYield:0,    beta:1.45, timestamp:Date.now() },
-      { symbol: 'RELIANCE',  name: 'Reliance Ind.',      price: 2987.45, change: 58.30,   changePercent: 1.99,  open:2935,  high:3001,   low:2928,  previousClose:2929,  volume:12450000, avgVolume10d:8900000,  avgVolume30d:7600000,  avgVolume90d:7100000,  marketCap:20280000000000, week52High:3217,  week52Low:2180, sector:'Energy',               industry:'Oil Gas',      pe:28.4, pb:2.1, eps:105.2, dividendYield:0.33, beta:1.12, timestamp:Date.now() },
-      { symbol: 'INFY',      name: 'Infosys',            price: 1654.80, change: 32.10,   changePercent: 1.98,  open:1625,  high:1668,   low:1620,  previousClose:1622,  volume:9870000,  avgVolume10d:8200000,  avgVolume30d:7400000,  avgVolume90d:7000000,  marketCap:6890000000000,  week52High:1987,  week52Low:1351, sector:'Information Technology',industry:'IT Services',  pe:24.6, pb:7.1, eps:67.3,  dividendYield:2.1,  beta:0.89, timestamp:Date.now() },
-      { symbol: 'ICICIBANK', name: 'ICICI Bank',         price: 1298.70, change: 22.45,   changePercent: 1.76,  open:1278,  high:1312,   low:1274,  previousClose:1276,  volume:16780000, avgVolume10d:13500000, avgVolume30d:12100000, avgVolume90d:11200000, marketCap:9130000000000,  week52High:1389,  week52Low:945,  sector:'Banking',              industry:'Banks',        pe:17.4, pb:2.9, eps:74.6,  dividendYield:0.77, beta:1.05, timestamp:Date.now() },
+      { symbol: 'MARUTI',    name: 'Maruti Suzuki',      exchange: 'NSE', price: 12845,   change: 345.20,  changePercent: 2.76,  open:12510, high:12910,  low:12485, previousClose:12499, volume:3120000,  avgVolume10d:2450000,  avgVolume30d:2200000,  avgVolume90d:2000000,  marketCap:4010000000000,  week52High:13680, week52Low:9315,  sector:'Automobile',           industry:'Cars',         pe:29.8, pb:5.2, eps:431,   dividendYield:0.78, beta:1.15, timestamp:Date.now() },
+      { symbol: 'TATAMOTORS',name: 'Tata Motors',        exchange: 'NSE', price: 987.65,  change: 24.35,   changePercent: 2.53,  open:965,   high:998,    low:961,   previousClose:963,   volume:18900000, avgVolume10d:14200000, avgVolume30d:12800000, avgVolume90d:11500000, marketCap:3620000000000,  week52High:1063,  week52Low:620,  sector:'Automobile',           industry:'Cars',         pe:12.8, pb:2.9, eps:77.1,  dividendYield:0,    beta:1.45, timestamp:Date.now() },
+      { symbol: 'RELIANCE',  name: 'Reliance Ind.',      exchange: 'NSE', price: 2987.45, change: 58.30,   changePercent: 1.99,  open:2935,  high:3001,   low:2928,  previousClose:2929,  volume:12450000, avgVolume10d:8900000,  avgVolume30d:7600000,  avgVolume90d:7100000,  marketCap:20280000000000, week52High:3217,  week52Low:2180, sector:'Energy',               industry:'Oil Gas',      pe:28.4, pb:2.1, eps:105.2, dividendYield:0.33, beta:1.12, timestamp:Date.now() },
+      { symbol: 'INFY',      name: 'Infosys',            exchange: 'NSE', price: 1654.80, change: 32.10,   changePercent: 1.98,  open:1625,  high:1668,   low:1620,  previousClose:1622,  volume:9870000,  avgVolume10d:8200000,  avgVolume30d:7400000,  avgVolume90d:7000000,  marketCap:6890000000000,  week52High:1987,  week52Low:1351, sector:'Information Technology',industry:'IT Services',  pe:24.6, pb:7.1, eps:67.3,  dividendYield:2.1,  beta:0.89, timestamp:Date.now() },
+      { symbol: 'ICICIBANK', name: 'ICICI Bank',         exchange: 'NSE', price: 1298.70, change: 22.45,   changePercent: 1.76,  open:1278,  high:1312,   low:1274,  previousClose:1276,  volume:16780000, avgVolume10d:13500000, avgVolume30d:12100000, avgVolume90d:11200000, marketCap:9130000000000,  week52High:1389,  week52Low:945,  sector:'Banking',              industry:'Banks',        pe:17.4, pb:2.9, eps:74.6,  dividendYield:0.77, beta:1.05, timestamp:Date.now() },
     ],
     topLosers: [
-      { symbol: 'SBIN',    name: 'State Bank of India', price: 812.30,  change: -12.45, changePercent: -1.51, open:828, high:831, low:809, previousClose:824, volume:22100000, avgVolume10d:18700000, avgVolume30d:16900000, avgVolume90d:15400000, marketCap:7250000000000,  week52High:912, week52Low:600, sector:'Banking',              industry:'Banks',       pe:10.2, pb:1.6, eps:79.6, dividendYield:1.72, beta:1.28, timestamp:Date.now() },
-      { symbol: 'WIPRO',   name: 'Wipro Ltd',           price: 492.30,  change: -8.65,  changePercent: -1.73, open:502, high:504, low:489, previousClose:500, volume:7650000,  avgVolume10d:6200000,  avgVolume30d:5800000,  avgVolume90d:5400000,  marketCap:2560000000000,  week52High:612, week52Low:379, sector:'Information Technology',industry:'IT Services', pe:22.1, pb:4.1, eps:22.3, dividendYield:0.2,  beta:0.82, timestamp:Date.now() },
-      { symbol: 'HCLTECH', name: 'HCL Technologies',   price: 1589.45, change: -22.30, changePercent: -1.38, open:1612,high:1618,low:1582,previousClose:1611, volume:6240000,  avgVolume10d:5100000,  avgVolume30d:4800000,  avgVolume90d:4500000,  marketCap:4310000000000,  week52High:1960,week52Low:1235,sector:'Information Technology',industry:'IT Services', pe:26.8, pb:6.2, eps:59.3, dividendYield:3.2,  beta:0.76, timestamp:Date.now() },
+      { symbol: 'SBIN',    name: 'State Bank of India', exchange: 'NSE', price: 812.30,  change: -12.45, changePercent: -1.51, open:828, high:831, low:809, previousClose:824, volume:22100000, avgVolume10d:18700000, avgVolume30d:16900000, avgVolume90d:15400000, marketCap:7250000000000,  week52High:912, week52Low:600, sector:'Banking',              industry:'Banks',       pe:10.2, pb:1.6, eps:79.6, dividendYield:1.72, beta:1.28, timestamp:Date.now() },
+      { symbol: 'WIPRO',   name: 'Wipro Ltd',           exchange: 'NSE', price: 492.30,  change: -8.65,  changePercent: -1.73, open:502, high:504, low:489, previousClose:500, volume:7650000,  avgVolume10d:6200000,  avgVolume30d:5800000,  avgVolume90d:5400000,  marketCap:2560000000000,  week52High:612, week52Low:379, sector:'Information Technology',industry:'IT Services', pe:22.1, pb:4.1, eps:22.3, dividendYield:0.2,  beta:0.82, timestamp:Date.now() },
+      { symbol: 'HCLTECH', name: 'HCL Technologies',   exchange: 'NSE', price: 1589.45, change: -22.30, changePercent: -1.38, open:1612,high:1618,low:1582,previousClose:1611, volume:6240000,  avgVolume10d:5100000,  avgVolume30d:4800000,  avgVolume90d:4500000,  marketCap:4310000000000,  week52High:1960,week52Low:1235,sector:'Information Technology',industry:'IT Services', pe:26.8, pb:6.2, eps:59.3, dividendYield:3.2,  beta:0.76, timestamp:Date.now() },
     ],
     mostActive: [
-      { symbol: 'SBIN',      name: 'SBI',         price: 812.30,  change: -12.45, changePercent: -1.51, open:828, high:831,  low:809,  previousClose:824,  volume:22100000, avgVolume10d:18700000, avgVolume30d:16900000, avgVolume90d:15400000, marketCap:7250000000000, week52High:912, week52Low:600, sector:'Banking',     industry:'Banks', pe:10.2, pb:1.6, eps:79.6, dividendYield:1.72, beta:1.28, timestamp:Date.now() },
-      { symbol: 'TATAMOTORS',name: 'Tata Motors', price: 987.65,  change: 24.35,  changePercent: 2.53,  open:965, high:998,  low:961,  previousClose:963,  volume:18900000, avgVolume10d:14200000, avgVolume30d:12800000, avgVolume90d:11500000, marketCap:3620000000000, week52High:1063,week52Low:620, sector:'Automobile',  industry:'Cars',  pe:12.8, pb:2.9, eps:77.1, dividendYield:0,    beta:1.45, timestamp:Date.now() },
+      { symbol: 'SBIN',      name: 'SBI',         exchange: 'NSE', price: 812.30,  change: -12.45, changePercent: -1.51, open:828, high:831,  low:809,  previousClose:824,  volume:22100000, avgVolume10d:18700000, avgVolume30d:16900000, avgVolume90d:15400000, marketCap:7250000000000, week52High:912, week52Low:600, sector:'Banking',     industry:'Banks', pe:10.2, pb:1.6, eps:79.6, dividendYield:1.72, beta:1.28, timestamp:Date.now() },
+      { symbol: 'TATAMOTORS',name: 'Tata Motors', exchange: 'NSE', price: 987.65,  change: 24.35,  changePercent: 2.53,  open:965, high:998,  low:961,  previousClose:963,  volume:18900000, avgVolume10d:14200000, avgVolume30d:12800000, avgVolume90d:11500000, marketCap:3620000000000, week52High:1063,week52Low:620, sector:'Automobile',  industry:'Cars',  pe:12.8, pb:2.9, eps:77.1, dividendYield:0,    beta:1.45, timestamp:Date.now() },
     ],
     week52Highs: [
-      { symbol: 'MARUTI', name: 'Maruti Suzuki', price: 12845, change: 345.20, changePercent: 2.76, open:12510, high:12910, low:12485, previousClose:12499, volume:3120000, avgVolume10d:2450000, avgVolume30d:2200000, avgVolume90d:2000000, marketCap:4010000000000, week52High:13680, week52Low:9315, sector:'Automobile', industry:'Cars', pe:29.8, pb:5.2, eps:431, dividendYield:0.78, beta:1.15, timestamp:Date.now() },
+      { symbol: 'MARUTI', name: 'Maruti Suzuki', exchange: 'NSE', price: 12845, change: 345.20, changePercent: 2.76, open:12510, high:12910, low:12485, previousClose:12499, volume:3120000, avgVolume10d:2450000, avgVolume30d:2200000, avgVolume90d:2000000, marketCap:4010000000000, week52High:13680, week52Low:9315, sector:'Automobile', industry:'Cars', pe:29.8, pb:5.2, eps:431, dividendYield:0.78, beta:1.15, timestamp:Date.now() },
     ],
     week52Lows: [],
     sentiment: 'greed',
@@ -575,6 +584,12 @@ export function getMockScannerResults(scannerType: string): ScannerResult[] {
       { symbol: 'TATASTEEL', name: 'Tata Steel',       price: 178.45,  change: 3.42, signal: 'Volume Breakout',   strength: 'strong',   description: 'Volume is 3.2x the 30-day average with price breaking above the 52-week high. Institutional accumulation detected.', indicators: ['Volume 3.2x avg', '52W High Breakout', 'RSI 68'] },
       { symbol: 'MARUTI',    name: 'Maruti Suzuki',    price: 12845,   change: 2.76, signal: 'Breakout + Volume', strength: 'strong',   description: 'Price breakout from consolidation zone with 2.8x average volume. Strong delivery at 68%.', indicators: ['Volume 2.8x avg', 'Pattern Breakout', 'EMA Bullish'] },
       { symbol: 'HINDALCO',  name: 'Hindalco',         price: 698.30,  change: 2.15, signal: 'Volume Surge',      strength: 'moderate', description: 'Significant volume spike with 1.9x average. Price retesting breakout level.', indicators: ['Volume 1.9x avg', 'Retest Breakout'] },
+    ],
+    'hitrade-momentum': [
+      { symbol: 'TATAMOTORS', name: 'Tata Motors', price: 987.65, change: 2.53, signal: 'STRONG BUY (9>21 EMA)', strength: 'strong', description: 'HiTrade Engine detected 9 EMA (₹978.8) crossed above 21 EMA (₹963.0) with ATR volatility at ₹21.7. Stop Loss suggested at ₹944.2 (2x ATR).', indicators: ['9 EMA > 21 EMA', 'ATR ₹21.7', 'Safe Risk 2%'] },
+      { symbol: 'RELIANCE', name: 'Reliance Industries', price: 2987.45, change: 1.99, signal: 'STRONG BUY (9>21 EMA)', strength: 'strong', description: 'Bullish EMA stack alignment. ATR measured at ₹62.7. Scientific position sizing suggests 23 safe shares for ₹25,000 risk budget.', indicators: ['9 EMA > 21 EMA', 'ATR ₹62.7', 'Safe Risk 2%'] },
+      { symbol: 'INFY', name: 'Infosys', price: 1654.80, change: 1.98, signal: 'BUY (Pullback to 9 EMA)', strength: 'moderate', description: '9 EMA holding firmly as dynamic support. 2x ATR stop loss buffer protects against intraday shakeouts.', indicators: ['9 EMA Support', 'ATR ₹34.8', 'Momentum Steady'] },
+      { symbol: 'SBIN', name: 'State Bank of India', price: 842.10, change: 1.45, signal: 'STRONG BUY (9>21 EMA)', strength: 'strong', description: 'Banking sector momentum with 9/21 EMA expansion. Volatility normalized, offering high reward-to-risk ratio.', indicators: ['9 EMA > 21 EMA', 'ATR ₹18.5', 'Safe Risk 2%'] },
     ],
     'ema-crossover': [
       { symbol: 'RELIANCE',  name: 'Reliance Industries', price: 2987.45, change: 1.99, signal: 'EMA 20/50 Crossover', strength: 'strong',   description: 'EMA 20 crossed above EMA 50 today — a bullish momentum signal. Price also above EMA 200.', indicators: ['EMA 20 > EMA 50', 'Price > EMA 200', 'ADX 28'] },

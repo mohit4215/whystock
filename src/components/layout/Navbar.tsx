@@ -3,10 +3,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Search, TrendingUp, BarChart2, Eye, Zap, Menu, X, User, Camera, Command } from 'lucide-react'
+import { Search, TrendingUp, BarChart2, Eye, Zap, Menu, X, User, Camera, Command, GraduationCap, Shield } from 'lucide-react'
 import { clsx } from 'clsx'
 import { ScreenshotAnalysisModal } from '@/components/modals/ScreenshotAnalysisModal'
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal'
+import { AuthModal } from '@/components/auth/AuthModal'
+import { useAuth } from '@/contexts/AuthContext'
 
 // Client-side symbol search list
 const ALL_SYMBOLS = [
@@ -35,12 +37,14 @@ const ALL_SYMBOLS = [
 const TRENDING = ['RELIANCE', 'TATAMOTORS', 'HDFCBANK', 'INFY', 'SBIN', 'MARUTI']
 
 export function Navbar() {
+  const { user } = useAuth()
   const [query, setQuery] = useState('')
   const [showResults, setShowResults] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [showScreenshotModal, setShowScreenshotModal] = useState(false)
   const [showShortcutsModal, setShowShortcutsModal] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(false)
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -74,13 +78,33 @@ export function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Pure client-side filtering — no API call needed
-  const results = query.trim()
-    ? ALL_SYMBOLS.filter(s =>
-        s.symbol.toLowerCase().includes(query.toLowerCase()) ||
-        s.name.toLowerCase().includes(query.toLowerCase())
-      ).slice(0, 7)
-    : []
+  const [results, setResults] = useState<{ symbol: string; name: string; exchange: string }[]>([])
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!q) {
+      setResults([])
+      return
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=8`)
+        if (res.ok) {
+          const data = await res.json()
+          setResults(data.results || [])
+        }
+      } catch {
+        setResults(
+          ALL_SYMBOLS.filter(
+            s => s.symbol.toLowerCase().includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase())
+          ).slice(0, 7)
+        )
+      }
+    }, 120)
+
+    return () => clearTimeout(timer)
+  }, [query])
 
   const goToStock = (symbol: string) => {
     router.push(`/stock/${symbol}`)
@@ -182,10 +206,11 @@ export function Navbar() {
             <nav className="hidden md:flex items-center gap-1">
               <NavLink href="/dashboard" icon={<BarChart2 className="w-4 h-4" />}>Dashboard</NavLink>
               <NavLink href="/scanners" icon={<Zap className="w-4 h-4" />}>Scanners</NavLink>
+              <NavLink href="/academy" icon={<GraduationCap className="w-4 h-4" />}>Academy</NavLink>
               <NavLink href="/watchlist" icon={<Eye className="w-4 h-4" />}>Watchlist</NavLink>
               <NavLink href="/portfolio" icon={<BarChart2 className="w-4 h-4" />}>Portfolio</NavLink>
 
-              <div className="ml-2 flex items-center gap-1 border-l border-white/[0.08] pl-3">
+              <div className="ml-2 flex items-center gap-1.5 border-l border-white/[0.08] pl-3">
                 <button
                   onClick={() => setShowScreenshotModal(true)}
                   className="btn-ghost p-2 rounded-xl text-brand-400 hover:bg-brand-500/10"
@@ -200,6 +225,26 @@ export function Navbar() {
                 >
                   <Command className="w-4 h-4" />
                 </button>
+
+                {/* User Account / Profile Button */}
+                <button
+                  onClick={() => setShowAuthModal(true)}
+                  className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs transition-all cursor-pointer"
+                  title="Switch Account / Manage Profile"
+                >
+                  <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-brand-500 to-indigo-500 flex items-center justify-center font-bold text-[11px] text-white">
+                    {user?.name ? user.name.charAt(0) : 'U'}
+                  </div>
+                  <span className="font-semibold text-text-primary hidden lg:inline max-w-[90px] truncate">
+                    {user?.name || 'Account'}
+                  </span>
+                  {user?.role === 'pro' && (
+                    <span className="hidden xl:inline px-1 py-0.2 rounded text-[9px] font-extrabold bg-brand-500/20 text-brand-400 border border-brand-500/30">
+                      PRO
+                    </span>
+                  )}
+                </button>
+
                 <Link href="/settings" className="btn-ghost p-2 rounded-xl" title="Settings">
                   <User className="w-4 h-4" />
                 </Link>
@@ -251,6 +296,7 @@ export function Navbar() {
                 { href: '/',          label: '🏠 Home' },
                 { href: '/dashboard', label: '📊 Dashboard' },
                 { href: '/scanners',  label: '⚡ Scanners' },
+                { href: '/academy',   label: '🎓 Academy' },
                 { href: '/watchlist', label: '👁️ Watchlist' },
                 { href: '/portfolio', label: '💼 Portfolio' },
                 { href: '/pricing',   label: '💎 Pricing' },
@@ -271,6 +317,19 @@ export function Navbar() {
               >
                 <Camera className="w-4 h-4" /> AI Chart Analyzer
               </button>
+
+              <button
+                onClick={() => { setMobileOpen(false); setShowAuthModal(true) }}
+                className="w-full text-left px-4 py-3 rounded-xl text-text-primary bg-white/[0.04] border border-white/[0.08] font-semibold flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-brand-500 flex items-center justify-center text-xs font-bold text-white">
+                    {user?.name ? user.name.charAt(0) : 'U'}
+                  </div>
+                  <span>{user?.name || 'Account'}</span>
+                </div>
+                <span className="text-xs text-brand-400 font-normal">Switch</span>
+              </button>
             </nav>
           </div>
         )}
@@ -278,6 +337,7 @@ export function Navbar() {
 
       <ScreenshotAnalysisModal isOpen={showScreenshotModal} onClose={() => setShowScreenshotModal(false)} />
       <KeyboardShortcutsModal isOpen={showShortcutsModal} onClose={() => setShowShortcutsModal(false)} />
+      <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
     </>
   )
 }

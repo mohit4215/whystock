@@ -38,6 +38,9 @@ export interface OHLCV {
 }
 
 export interface TechnicalIndicators {
+  ema9?: number;
+  ema21?: number;
+  atr14?: number;
   ema20: number;
   ema50: number;
   ema200: number;

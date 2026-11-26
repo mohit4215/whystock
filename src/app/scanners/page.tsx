@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 }
 
 const SCANNERS = [
+  { key: 'hitrade-momentum',     title: 'HiTrade 9/21 EMA + ATR',desc: 'HiTrade strategy: 9 EMA > 21 EMA with 2x ATR position sizing', icon: '⚡', tag: 'HiTrade Copilot' },
   { key: 'high-volume-breakout', title: 'High Volume Breakout', desc: 'Volume 2x+ above average with price breakout', icon: '🔥', tag: 'High Conviction' },
   { key: 'ema-crossover',        title: 'EMA 20/50 Crossover', desc: 'Short-term EMA crosses long-term EMA upward', icon: '📈', tag: 'Momentum' },
   { key: 'golden-cross',         title: 'Golden Cross (50/200)',desc: 'Major 50-day EMA crosses 200-day EMA upward', icon: '✨', tag: 'Bullish Trend' },

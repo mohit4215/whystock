@@ -2,7 +2,8 @@
 
 import { TrendingUp, TrendingDown, Star, Bell, Share2, RefreshCw } from 'lucide-react'
 import type { StockQuote } from '@/lib/types'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import toast from 'react-hot-toast'
 
 interface Props { quote: StockQuote }
 
@@ -22,7 +23,38 @@ function fmtVol(v: number) {
 
 export function StockHeader({ quote }: Props) {
   const [watchlisted, setWatchlisted] = useState(false)
+  const [saving, setSaving] = useState(false)
   const up = quote.changePercent >= 0
+
+  const toggleWatchlist = async () => {
+    if (saving) return
+    setSaving(true)
+    const nextState = !watchlisted
+    setWatchlisted(nextState)
+
+    try {
+      if (nextState) {
+        await fetch('/api/watchlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            symbol: quote.symbol,
+            name: quote.name,
+            targetPrice: +(quote.price * 1.08).toFixed(2),
+            stopLoss: +(quote.price * 0.95).toFixed(2),
+          }),
+        })
+        toast.success(`Saved ${quote.symbol} to persistent Watchlist!`)
+      } else {
+        await fetch(`/api/watchlist?symbol=${quote.symbol}`, { method: 'DELETE' })
+        toast.success(`Removed ${quote.symbol} from Watchlist`)
+      }
+    } catch {
+      // Keep local state
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="animate-fade-in">
@@ -38,9 +70,11 @@ export function StockHeader({ quote }: Props) {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setWatchlisted(!watchlisted)}
-            className={`btn-ghost p-2.5 rounded-xl ${watchlisted ? 'text-yellow-400' : ''}`}
+            onClick={toggleWatchlist}
+            disabled={saving}
+            className={`btn-ghost p-2.5 rounded-xl transition-all ${watchlisted ? 'text-yellow-400 bg-yellow-400/10' : ''}`}
             aria-label="Add to watchlist"
+            title={watchlisted ? 'Saved in Watchlist' : 'Add to Watchlist'}
           >
             <Star className={`w-4 h-4 ${watchlisted ? 'fill-yellow-400' : ''}`} />
           </button>

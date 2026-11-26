@@ -86,6 +86,8 @@ export function TechnicalPanel({ technicals, signals, price }: Props) {
           <div className="text-xs font-semibold text-text-muted uppercase tracking-wider mb-3">Moving Averages</div>
           <div className="glass-card p-4">
             <IndicatorRow label="Price" value={`₹${price.toLocaleString('en-IN')}`} sub="Current" />
+            {technicals.ema9 && <IndicatorRow label="EMA 9 (HiTrade)" value={`₹${technicals.ema9.toLocaleString('en-IN')}`} sub={technicals.ema21 && technicals.ema9 > technicals.ema21 ? '▲ Bullish Cross' : '▼ Bearish'} />}
+            {technicals.ema21 && <IndicatorRow label="EMA 21 (HiTrade)" value={`₹${technicals.ema21.toLocaleString('en-IN')}`} sub={price > technicals.ema21 ? '▲ Above' : '▼ Below'} />}
             <IndicatorRow label="EMA 20" value={`₹${technicals.ema20.toLocaleString('en-IN')}`} sub={price > technicals.ema20 ? '▲ Above' : '▼ Below'} />
             <IndicatorRow label="EMA 50" value={`₹${technicals.ema50.toLocaleString('en-IN')}`} sub={price > technicals.ema50 ? '▲ Above' : '▼ Below'} />
             <IndicatorRow label="EMA 200" value={`₹${technicals.ema200.toLocaleString('en-IN')}`} sub={price > technicals.ema200 ? '▲ Above' : '▼ Below'} />

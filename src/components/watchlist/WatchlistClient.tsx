@@ -1,187 +1,308 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Eye, Plus, Star, Trash2, Bell, Search, X } from 'lucide-react'
+import { Eye, Plus, Star, Trash2, Bell, Search, X, RefreshCw, Sparkles, TrendingUp, TrendingDown, User } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { useAuth } from '@/contexts/AuthContext'
 
 interface WatchlistItem {
   symbol: string
   name: string
   price: number
   change: number
-  targetPrice: number
-  stopLoss: number
+  targetPrice?: number
+  stopLoss?: number
   alertActive: boolean
+  addedAt?: string
 }
 
-const DEFAULT_WATCHLIST: WatchlistItem[] = [
-  { symbol: 'RELIANCE', name: 'Reliance Industries Ltd', price: 2987.45, change: 1.99, targetPrice: 3100, stopLoss: 2880, alertActive: true },
-  { symbol: 'TATAMOTORS', name: 'Tata Motors Ltd', price: 987.65, change: 2.53, targetPrice: 1050, stopLoss: 940, alertActive: true },
-  { symbol: 'SBIN', name: 'State Bank of India', price: 812.30, change: -1.51, targetPrice: 880, stopLoss: 790, alertActive: false },
-  { symbol: 'INFY', name: 'Infosys Ltd', price: 1654.80, change: 1.98, targetPrice: 1750, stopLoss: 1600, alertActive: true },
-]
-
 export function WatchlistClient() {
-  const [items, setItems] = useState<WatchlistItem[]>(DEFAULT_WATCHLIST)
+  const { user } = useAuth()
+  const [items, setItems] = useState<WatchlistItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  // Add stock form state
   const [newSymbol, setNewSymbol] = useState('')
+  const [newName, setNewName] = useState('')
   const [newTarget, setNewTarget] = useState('')
   const [newStop, setNewStop] = useState('')
+  const [symbolSuggestions, setSymbolSuggestions] = useState<{ symbol: string; name: string }[]>([])
 
-  // Load from localStorage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('stocklens_watchlist')
-    if (saved) {
-      try { setItems(JSON.parse(saved)) } catch {}
+  const fetchWatchlist = async () => {
+    try {
+      const res = await fetch('/api/watchlist')
+      if (res.ok) {
+        const data = await res.json()
+        setItems(data.items || [])
+      }
+    } catch {
+      toast.error('Failed to load watchlist from server')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
     }
+  }
+
+  useEffect(() => {
+    fetchWatchlist()
   }, [])
 
-  // Save to localStorage on change
-  const updateItems = (newItems: WatchlistItem[]) => {
-    setItems(newItems)
-    localStorage.setItem('stocklens_watchlist', JSON.stringify(newItems))
-  }
-
-  const toggleAlert = (symbol: string) => {
-    const updated = items.map(item => {
-      if (item.symbol === symbol) {
-        const next = !item.alertActive
-        toast.success(`AI Alerts ${next ? 'enabled' : 'disabled'} for ${symbol}`)
-        return { ...item, alertActive: next }
-      }
-      return item
-    })
-    updateItems(updated)
-  }
-
-  const removeItem = (symbol: string) => {
-    const updated = items.filter(item => item.symbol !== symbol)
-    updateItems(updated)
-    toast.success(`Removed ${symbol} from watchlist`)
-  }
-
-  const addItem = (e: React.FormEvent) => {
-    e.preventDefault()
-    const sym = newSymbol.trim().toUpperCase()
-    if (!sym) return
-    if (items.some(i => i.symbol === sym)) {
-      toast.error(`${sym} is already in your watchlist`)
+  // Autocomplete search inside add modal
+  useEffect(() => {
+    const q = newSymbol.trim()
+    if (!q || q.length < 1) {
+      setSymbolSuggestions([])
       return
     }
 
-    const newItem: WatchlistItem = {
-      symbol: sym,
-      name: `${sym} Ltd`,
-      price: +(800 + Math.random() * 1200).toFixed(2),
-      change: +(Math.random() * 4 - 2).toFixed(2),
-      targetPrice: newTarget ? +newTarget : 0,
-      stopLoss: newStop ? +newStop : 0,
-      alertActive: true,
-    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=5`)
+        if (res.ok) {
+          const data = await res.json()
+          setSymbolSuggestions(data.results || [])
+        }
+      } catch {}
+    }, 120)
 
-    updateItems([...items, newItem])
-    toast.success(`Added ${sym} to watchlist`)
-    setNewSymbol('')
-    setNewTarget('')
-    setNewStop('')
-    setShowModal(false)
+    return () => clearTimeout(timer)
+  }, [newSymbol])
+
+  const toggleAlert = async (symbol: string) => {
+    try {
+      const res = await fetch('/api/watchlist', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setItems((prev) =>
+          prev.map((i) => (i.symbol === symbol ? { ...i, alertActive: !i.alertActive } : i))
+        )
+        const updated = items.find((i) => i.symbol === symbol)
+        toast.success(`Alerts ${!updated?.alertActive ? 'enabled' : 'disabled'} for ${symbol}`)
+      }
+    } catch {
+      toast.error('Failed to update alert state')
+    }
   }
 
+  const removeItem = async (symbol: string) => {
+    try {
+      const res = await fetch(`/api/watchlist?symbol=${encodeURIComponent(symbol)}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        setItems((prev) => prev.filter((i) => i.symbol !== symbol))
+        toast.success(`Removed ${symbol} from watchlist`)
+      }
+    } catch {
+      toast.error('Failed to remove item')
+    }
+  }
+
+  const addItem = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const sym = newSymbol.trim().toUpperCase()
+    if (!sym) return
+
+    try {
+      const res = await fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: sym,
+          name: newName || `${sym} Limited`,
+          targetPrice: newTarget ? Number(newTarget) : undefined,
+          stopLoss: newStop ? Number(newStop) : undefined,
+        }),
+      })
+
+      if (res.ok) {
+        toast.success(`Added ${sym} to watchlist`)
+        setNewSymbol('')
+        setNewName('')
+        setNewTarget('')
+        setNewStop('')
+        setSymbolSuggestions([])
+        setShowModal(false)
+        fetchWatchlist()
+      } else {
+        toast.error('Failed to save stock')
+      }
+    } catch {
+      toast.error('Error adding stock')
+    }
+  }
+
+  const filteredItems = items.filter(
+    (i) =>
+      i.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      i.name.toLowerCase().includes(searchQuery.toLowerCase())
+  )
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-text-primary tracking-tight flex items-center gap-2.5">
-            <Eye className="w-8 h-8 text-brand-400" /> Watchlist
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-black text-text-primary tracking-tight">Watchlist</h1>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-bull/15 text-bull border border-bull/30">
+              Live Synced
+            </span>
+            {user && (
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-brand-500/15 text-brand-400 border border-brand-500/25 flex items-center gap-1">
+                <User className="w-3 h-3" /> {user.name}
+              </span>
+            )}
+          </div>
           <p className="text-text-muted text-sm mt-1">
-            Saved stocks ({items.length}) with AI continuous risk tracking &amp; alerts
+            Track key stocks with live prices, dynamic Stop Loss levels, and AI breakout alerts
           </p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="btn-primary shrink-0 text-sm py-2.5 px-4 rounded-xl"
-        >
-          <Plus className="w-4 h-4" /> Add Symbol
-        </button>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => {
+              setRefreshing(true)
+              fetchWatchlist()
+            }}
+            disabled={refreshing}
+            className="btn-ghost px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-white/[0.08]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh Quotes
+          </button>
+          <button
+            onClick={() => setShowModal(true)}
+            className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" /> Add Stock
+          </button>
+        </div>
       </div>
 
-      {/* Watchlist Table */}
-      <div className="glass-card p-6">
-        {items.length === 0 ? (
-          <div className="text-center py-12">
-            <Star className="w-12 h-12 text-text-muted mx-auto mb-3 opacity-40" />
-            <h3 className="text-lg font-bold text-text-primary mb-1">Your Watchlist is Empty</h3>
-            <p className="text-sm text-text-muted mb-4">Add your favorite stocks to track AI signals and price alerts.</p>
-            <button onClick={() => setShowModal(true)} className="btn-outline text-sm">
-              + Add First Stock
+      {/* Search Filter */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Filter saved stocks…"
+          className="w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-white/[0.04] border border-white/[0.08] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-500/50"
+        />
+      </div>
+
+      {/* Main Table */}
+      <div className="glass-card overflow-hidden border border-white/[0.08]">
+        {loading ? (
+          <div className="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin text-brand-400" /> Loading live watchlist...
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="p-12 text-center space-y-3">
+            <Eye className="w-10 h-10 text-text-muted mx-auto opacity-40" />
+            <h3 className="font-bold text-base text-text-primary">No stocks in watchlist</h3>
+            <p className="text-xs text-text-muted max-w-sm mx-auto">
+              Add your favorite NSE stocks to track real-time price action and AI signals
+            </p>
+            <button onClick={() => setShowModal(true)} className="btn-primary px-4 py-2 text-xs rounded-xl mt-2">
+              Add First Stock
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="text-left border-b border-white/[0.06]">
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">Symbol</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">Price</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">Today Change</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">Target Price</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">Stop Loss</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider">AI Alert</th>
-                  <th className="pb-3 text-xs font-semibold text-text-muted uppercase tracking-wider text-right">Actions</th>
+                <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-wider text-text-muted">
+                  <th className="py-3.5 px-5 font-semibold">Stock</th>
+                  <th className="py-3.5 px-4 font-semibold">Live Price</th>
+                  <th className="py-3.5 px-4 font-semibold">Target Price</th>
+                  <th className="py-3.5 px-4 font-semibold">Stop Loss</th>
+                  <th className="py-3.5 px-4 font-semibold">AI Alerts</th>
+                  <th className="py-3.5 px-5 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {items.map(stock => (
-                  <tr key={stock.symbol} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4">
-                      <Link href={`/stock/${stock.symbol}`} className="hover:text-brand-400 transition-colors">
-                        <div className="font-bold text-text-primary">{stock.symbol}</div>
-                        <div className="text-xs text-text-muted">{stock.name}</div>
-                      </Link>
-                    </td>
-                    <td className="py-4 font-bold tabular-nums text-text-primary">
-                      ₹{stock.price.toLocaleString('en-IN')}
-                    </td>
-                    <td className={`py-4 font-bold tabular-nums ${stock.change >= 0 ? 'text-bull' : 'text-bear'}`}>
-                      {stock.change >= 0 ? '+' : ''}{stock.change.toFixed(2)}%
-                    </td>
-                    <td className="py-4 tabular-nums text-text-secondary">
-                      {stock.targetPrice ? `₹${stock.targetPrice}` : '-'}
-                    </td>
-                    <td className="py-4 tabular-nums text-text-secondary">
-                      {stock.stopLoss ? `₹${stock.stopLoss}` : '-'}
-                    </td>
-                    <td className="py-4">
-                      <button
-                        onClick={() => toggleAlert(stock.symbol)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
-                          stock.alertActive
-                            ? 'bg-bull/15 text-bull border border-bull/25 hover:bg-bull/25'
-                            : 'bg-white/5 text-text-muted border border-white/10 hover:bg-white/10'
-                        }`}
-                      >
-                        <Bell className="w-3 h-3" /> {stock.alertActive ? 'Active' : 'Off'}
-                      </button>
-                    </td>
-                    <td className="py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Link href={`/stock/${stock.symbol}`} className="btn-ghost text-xs px-3 py-1.5">
-                          View AI
+                {filteredItems.map((stock) => {
+                  const isUp = (stock.change ?? 0) >= 0
+                  return (
+                    <tr key={stock.symbol} className="hover:bg-white/[0.02] transition-colors group">
+                      <td className="py-4 px-5">
+                        <Link href={`/stock/${stock.symbol}`} className="block">
+                          <span className="font-bold text-text-primary text-sm group-hover:text-brand-400 transition-colors">
+                            {stock.symbol}
+                          </span>
+                          <p className="text-xs text-text-secondary truncate max-w-[220px]">{stock.name}</p>
                         </Link>
-                        <button
-                          onClick={() => removeItem(stock.symbol)}
-                          className="btn-ghost p-2 text-bear hover:bg-bear/10 rounded-lg transition-colors"
-                          title="Remove from Watchlist"
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="font-bold text-text-primary tabular-nums text-sm">
+                          ₹{stock.price?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                        </div>
+                        <span
+                          className={`text-xs font-semibold flex items-center gap-0.5 ${
+                            isUp ? 'text-bull' : 'text-bear'
+                          }`}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                          {isUp ? '+' : ''}
+                          {stock.change?.toFixed(2)}%
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 tabular-nums text-text-secondary text-xs">
+                        {stock.targetPrice ? (
+                          <span className="text-bull font-semibold">₹{stock.targetPrice.toLocaleString('en-IN')}</span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-4 px-4 tabular-nums text-text-secondary text-xs">
+                        {stock.stopLoss ? (
+                          <span className="text-bear font-semibold">₹{stock.stopLoss.toLocaleString('en-IN')}</span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-4 px-4">
+                        <button
+                          onClick={() => toggleAlert(stock.symbol)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${
+                            stock.alertActive
+                              ? 'bg-bull/15 text-bull border border-bull/25 hover:bg-bull/25'
+                              : 'bg-white/5 text-text-muted border border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          <Bell className="w-3 h-3" /> {stock.alertActive ? 'Active' : 'Off'}
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/stock/${stock.symbol}`}
+                            className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-brand-500/20 text-xs font-semibold text-text-secondary hover:text-brand-400 border border-white/[0.06] transition-colors"
+                          >
+                            Analyze
+                          </Link>
+                          <button
+                            onClick={() => removeItem(stock.symbol)}
+                            className="p-1.5 text-text-muted hover:text-bear hover:bg-bear/10 rounded-lg transition-colors"
+                            title="Remove"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -190,55 +311,93 @@ export function WatchlistClient() {
 
       {/* Add Symbol Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card max-w-md w-full p-6 relative border-white/[0.14] animate-slide-up">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="glass-card max-w-md w-full p-6 relative border-white/[0.14] animate-slide-up shadow-2xl">
             <button
-              onClick={() => setShowModal(false)}
+              onClick={() => {
+                setShowModal(false)
+                setSymbolSuggestions([])
+              }}
               className="absolute top-4 right-4 p-1 rounded-lg text-text-muted hover:text-text-primary"
             >
               <X className="w-5 h-5" />
             </button>
-            <h3 className="text-xl font-bold text-text-primary mb-4">Add to Watchlist</h3>
+
+            <h3 className="text-xl font-black text-text-primary mb-4 flex items-center gap-2">
+              <Star className="w-5 h-5 text-brand-400" /> Add to Watchlist
+            </h3>
+
             <form onSubmit={addItem} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-text-muted mb-1">Stock Symbol</label>
+              <div className="relative">
+                <label className="block text-xs font-semibold text-text-muted mb-1">
+                  Stock Symbol (2,225+ NSE Stocks)
+                </label>
                 <input
                   type="text"
                   required
                   value={newSymbol}
-                  onChange={e => setNewSymbol(e.target.value)}
-                  placeholder="e.g. TATAMOTORS, RELIANCE, SBIN"
-                  className="w-full px-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                  onChange={(e) => setNewSymbol(e.target.value)}
+                  placeholder="e.g. TATAMOTORS, INFY, ZOMATO..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.1] text-sm text-text-primary focus:outline-none focus:border-brand-500 font-semibold"
                 />
+
+                {/* Autocomplete Dropdown */}
+                {symbolSuggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 glass-card border border-white/[0.15] rounded-xl overflow-hidden shadow-2xl z-50 max-h-48 overflow-y-auto bg-surface/95">
+                    {symbolSuggestions.map((s) => (
+                      <button
+                        key={s.symbol}
+                        type="button"
+                        onClick={() => {
+                          setNewSymbol(s.symbol)
+                          setNewName(s.name)
+                          setSymbolSuggestions([])
+                        }}
+                        className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-brand-500/15 border-b border-white/[0.05] last:border-0 text-left transition-colors"
+                      >
+                        <span className="font-bold text-text-primary text-xs">{s.symbol}</span>
+                        <span className="text-[11px] text-text-secondary truncate max-w-[200px]">{s.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-text-muted mb-1">Target Price (Optional)</label>
+                  <label className="block text-xs font-semibold text-text-muted mb-1">Target Price (₹)</label>
                   <input
                     type="number"
+                    step="any"
                     value={newTarget}
-                    onChange={e => setNewTarget(e.target.value)}
-                    placeholder="₹ Target"
-                    className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                    onChange={(e) => setNewTarget(e.target.value)}
+                    placeholder="e.g. 1500"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-text-primary focus:outline-none focus:border-brand-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-text-muted mb-1">Stop Loss (Optional)</label>
+                  <label className="block text-xs font-semibold text-text-muted mb-1">Stop Loss (₹)</label>
                   <input
                     type="number"
+                    step="any"
                     value={newStop}
-                    onChange={e => setNewStop(e.target.value)}
-                    placeholder="₹ Stop Loss"
-                    className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500"
+                    onChange={(e) => setNewStop(e.target.value)}
+                    placeholder="e.g. 1320"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-text-primary focus:outline-none focus:border-brand-500"
                   />
                 </div>
               </div>
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="btn-ghost flex-1 py-2.5 text-sm">
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="btn-ghost flex-1 py-2.5 text-xs font-semibold"
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary flex-1 py-2.5 text-sm">
-                  Add Stock
+                <button type="submit" className="btn-primary flex-1 py-2.5 text-xs font-bold">
+                  Save Stock
                 </button>
               </div>
             </form>

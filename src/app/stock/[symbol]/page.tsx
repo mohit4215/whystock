@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { getMockStockData } from '@/lib/market-data/mock-data'
+import { marketData } from '@/lib/market-data'
 import { StockHeader } from '@/components/stock/StockHeader'
 import { AISummaryCard } from '@/components/stock/AISummaryCard'
 import { NewsPanel } from '@/components/stock/NewsPanel'
@@ -15,12 +15,15 @@ import { RiskAnalysisPanel } from '@/components/stock/RiskAnalysisPanel'
 import { AIConclusionPanel } from '@/components/stock/AIConclusionPanel'
 import { AIChat } from '@/components/stock/AIChat'
 import { StockChart } from '@/components/stock/StockChart'
+import { HiTradePositionSizer } from '@/components/stock/HiTradePositionSizer'
 
 interface PageProps {
   params: { symbol: string }
 }
 
-// Pre-generate all known stock pages at build time
+export const dynamicParams = true
+
+// Pre-generate top bluechips at build time; all other 2,200+ NSE stocks render dynamically on demand
 export async function generateStaticParams() {
   return [
     'RELIANCE', 'TATAMOTORS', 'SBIN', 'INFY', 'HDFCBANK',
@@ -38,9 +41,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
-export default function StockPage({ params }: PageProps) {
+export default async function StockPage({ params }: PageProps) {
   const symbol = params.symbol.toUpperCase()
-  const data = getMockStockData(symbol)
+  const data = await marketData.getStockData(symbol)
   const { quote, technicals, signals, patterns, news, options, delivery, fundamentals, sector, peers, aiAnalysis, history } = data
 
   return (
@@ -53,6 +56,7 @@ export default function StockPage({ params }: PageProps) {
           <div className="xl:col-span-2 space-y-6">
             <AISummaryCard analysis={aiAnalysis} />
             <StockChart history={history} symbol={symbol} technicals={technicals} />
+            <HiTradePositionSizer symbol={symbol} price={quote.price} technicals={technicals} />
             <NewsPanel news={news} />
             <TechnicalPanel technicals={technicals} signals={signals} price={quote.price} />
             <VolumePanel quote={quote} />

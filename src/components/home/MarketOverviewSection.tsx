@@ -1,13 +1,13 @@
 import Link from 'next/link'
 import { TrendingUp, TrendingDown, Activity } from 'lucide-react'
-import { getMockMarketOverview } from '@/lib/market-data/mock-data'
+import { marketData } from '@/lib/market-data'
 
 function formatCrore(v: number) {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(v / 10000000) + ' Cr'
 }
 
 export async function MarketOverviewSection() {
-  const overview = getMockMarketOverview()
+  const overview = await marketData.getMarketOverview()
   const indices = [overview.nifty, overview.sensex, overview.bankNifty, overview.midcap]
 
   return (
