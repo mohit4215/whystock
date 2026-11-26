@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { UserProfile } from '@/lib/auth/types'
+import { UserAlertConfig, AlertPayload, DEFAULT_ALERT_CONFIG } from '@/lib/alerts/types'
 
 export interface DBWatchlistItem {
   symbol: string
@@ -23,6 +24,8 @@ export interface DBHolding {
 export interface UserStorage {
   watchlist: DBWatchlistItem[]
   holdings: DBHolding[]
+  alertConfig?: UserAlertConfig
+  alertHistory?: AlertPayload[]
 }
 
 interface MultiTenantStore {
@@ -316,4 +319,41 @@ export async function removeDBHolding(symbol: string, userId?: string): Promise<
   tenant.holdings = tenant.holdings.filter((h) => h.symbol !== clean)
   saveStore(store)
   return tenant.holdings
+}
+
+// ─── Alert Operations ───────────────────────────────────────────────────────
+
+export async function getUserAlertConfig(userId?: string): Promise<UserAlertConfig> {
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, userId)
+  return tenant.alertConfig || DEFAULT_ALERT_CONFIG
+}
+
+export async function saveUserAlertConfig(config: UserAlertConfig, userId?: string): Promise<UserAlertConfig> {
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, userId)
+  tenant.alertConfig = { ...DEFAULT_ALERT_CONFIG, ...config }
+  saveStore(store)
+  return tenant.alertConfig
+}
+
+export async function getDBAlertHistory(userId?: string): Promise<AlertPayload[]> {
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, userId)
+  return tenant.alertHistory || []
+}
+
+export async function addDBAlertToHistory(alert: AlertPayload, userId?: string): Promise<AlertPayload[]> {
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, userId)
+  if (!tenant.alertHistory) tenant.alertHistory = []
+  tenant.alertHistory.unshift({
+    ...alert,
+    id: alert.id || `alt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+  })
+  if (tenant.alertHistory.length > 50) {
+    tenant.alertHistory = tenant.alertHistory.slice(0, 50)
+  }
+  saveStore(store)
+  return tenant.alertHistory
 }

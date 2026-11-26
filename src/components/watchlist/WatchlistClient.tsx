@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Eye, Plus, Star, Trash2, Bell, Search, X, RefreshCw, Sparkles, TrendingUp, TrendingDown, User } from 'lucide-react'
+import { Eye, Plus, Star, Trash2, Bell, Search, X, RefreshCw, Sparkles, TrendingUp, TrendingDown, User, Send } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'
+import { AlertConfigModal } from '@/components/alerts/AlertConfigModal'
 
 interface WatchlistItem {
   symbol: string
@@ -23,6 +24,7 @@ export function WatchlistClient() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [showAlertModal, setShowAlertModal] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
   // Add stock form state
@@ -168,6 +170,13 @@ export function WatchlistClient() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setShowAlertModal(true)}
+            className="btn-ghost px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-brand-500/30 text-brand-400 bg-brand-500/10 hover:bg-brand-500/20 transition-all shadow-glow-blue/10"
+            title="Configure Telegram and Webhook Live Alerts"
+          >
+            <Bell className="w-3.5 h-3.5" /> Telegram Alerts
+          </button>
           <button
             onClick={() => {
               setRefreshing(true)
@@ -404,6 +413,8 @@ export function WatchlistClient() {
           </div>
         </div>
       )}
+
+      <AlertConfigModal isOpen={showAlertModal} onClose={() => setShowAlertModal(false)} />
     </div>
   )
 }

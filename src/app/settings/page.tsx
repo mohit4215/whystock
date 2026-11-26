@@ -1,14 +1,16 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { Settings, User, Bell, Key, Shield, LogOut, RefreshCw, CheckCircle, Wallet, ArrowRight } from 'lucide-react'
+import { Settings, User, Bell, Key, Shield, LogOut, RefreshCw, CheckCircle, Wallet, ArrowRight, Send } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { AuthModal } from '@/components/auth/AuthModal'
+import { AlertConfigModal } from '@/components/alerts/AlertConfigModal'
 import toast from 'react-hot-toast'
 
 export default function SettingsPage() {
   const { user, logout, switchUser } = useAuth()
   const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showAlertModal, setShowAlertModal] = useState(false)
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -206,8 +208,29 @@ export default function SettingsPage() {
         {/* Notification Channels */}
         <div className="glass-card p-6 space-y-4">
           <div className="section-title">
-            <Bell className="w-4 h-4 text-bull" /> Live Trading Alerts
+            <Bell className="w-4 h-4 text-bull" /> Live Trading Alerts &amp; Channels
           </div>
+
+          {/* Telegram / Webhook Launcher Card */}
+          <div className="flex items-center justify-between p-4 rounded-xl bg-brand-500/10 border border-brand-500/30">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-brand-500 flex items-center justify-center text-white shadow-glow-blue">
+                <Send className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-text-primary">Telegram &amp; Webhook Signal Engine</div>
+                <div className="text-xs text-text-muted">Instant signals for 9/21 EMA breakouts, Stop Loss &amp; Targets</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAlertModal(true)}
+              className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-xs font-bold text-white shadow-glow-blue transition-all"
+            >
+              Configure Bot
+            </button>
+          </div>
+
           <div className="space-y-3">
             {[
               { title: 'Browser Push Notifications', desc: 'Instant alerts when stock triggers 9/21 EMA breakout or RSI oversold' },
@@ -227,6 +250,7 @@ export default function SettingsPage() {
       </div>
 
       <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+      <AlertConfigModal isOpen={showAlertModal} onClose={() => setShowAlertModal(false)} />
     </div>
   )
 }

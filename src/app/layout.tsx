@@ -60,6 +60,7 @@ export default function RootLayout({
           </div>
           <Toaster
             position="bottom-right"
+            containerStyle={{ zIndex: 99999 }}
             toastOptions={{
               style: {
                 background: '#1a1f2e',
