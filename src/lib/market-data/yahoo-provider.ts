@@ -15,7 +15,7 @@ export class YahooFinanceProvider {
       const [quoteRes, chartRes] = await Promise.all([
         yf.quote(nseSymbol),
         yf.chart(nseSymbol, {
-          period1: new Date(Date.now() - 150 * 86400000), // ~5 months daily candles
+          period1: new Date(Date.now() - 365 * 86400000), // ~1 full year daily candles
           interval: '1d',
         }),
       ])

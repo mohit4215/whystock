@@ -117,11 +117,15 @@ export async function dispatchAlert(
 ): Promise<{ telegram?: { success: boolean; error?: string }; webhook?: { success: boolean; error?: string } }> {
   const results: any = {}
 
-  if (config.telegramEnabled && config.telegramBotToken && config.telegramChatId) {
+  const botToken = config.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN
+  const chatId = config.telegramChatId || process.env.TELEGRAM_CHAT_ID
+
+  if (config.telegramEnabled && botToken && chatId) {
     results.telegram = await sendTelegramAlert(config, alert)
   }
 
-  if (config.webhookEnabled && config.webhookUrl) {
+  const webhookUrl = config.webhookUrl || process.env.CUSTOM_WEBHOOK_URL
+  if (config.webhookEnabled && webhookUrl) {
     results.webhook = await sendWebhookAlert(config, alert)
   }
 

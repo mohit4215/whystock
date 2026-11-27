@@ -16,6 +16,7 @@ import { AIConclusionPanel } from '@/components/stock/AIConclusionPanel'
 import { AIChat } from '@/components/stock/AIChat'
 import { StockChart } from '@/components/stock/StockChart'
 import { HiTradePositionSizer } from '@/components/stock/HiTradePositionSizer'
+import { StrategyBacktester } from '@/components/stock/StrategyBacktester'
 
 interface PageProps {
   params: { symbol: string }
@@ -57,6 +58,7 @@ export default async function StockPage({ params }: PageProps) {
             <AISummaryCard analysis={aiAnalysis} />
             <StockChart history={history} symbol={symbol} technicals={technicals} />
             <HiTradePositionSizer symbol={symbol} price={quote.price} technicals={technicals} />
+            <StrategyBacktester symbol={symbol} history={history} />
             <NewsPanel news={news} />
             <TechnicalPanel technicals={technicals} signals={signals} price={quote.price} />
             <VolumePanel quote={quote} />
