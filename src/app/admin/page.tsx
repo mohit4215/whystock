@@ -11,8 +11,11 @@ import {
   Database,
   Globe,
   Clock,
+  Lock,
+  KeyRound,
 } from 'lucide-react'
 import Link from 'next/link'
+import { AuthModal } from '@/components/auth/AuthModal'
 
 interface AnalyticsData {
   databaseMode: string
@@ -51,13 +54,30 @@ export default function AdminPage() {
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [passkey, setPasskey] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [showAuthModal, setShowAuthModal] = useState(false)
 
-  const fetchAnalytics = useCallback(async () => {
+  const fetchAnalytics = useCallback(async (overrideKey?: string) => {
     try {
-      const res = await fetch('/api/admin/analytics')
+      const savedKey = overrideKey ?? (typeof window !== 'undefined' ? sessionStorage.getItem('stocklens_admin_key') || '' : '')
+      const res = await fetch('/api/admin/analytics', {
+        headers: savedKey ? { 'x-admin-key': savedKey } : {},
+      })
+      if (res.status === 401) {
+        setLocked(true)
+        if (overrideKey) setAuthError('Invalid admin passkey.')
+        return
+      }
       if (res.ok) {
         const json = await res.json()
         setData(json)
+        setLocked(false)
+        setAuthError('')
+        if (overrideKey && typeof window !== 'undefined') {
+          sessionStorage.setItem('stocklens_admin_key', overrideKey)
+        }
       }
     } catch (err) {
       console.error('Failed to load analytics:', err)
@@ -70,6 +90,70 @@ export default function AdminPage() {
   useEffect(() => {
     fetchAnalytics()
   }, [fetchAnalytics])
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!passkey.trim()) return
+    setLoading(true)
+    fetchAnalytics(passkey.trim())
+  }
+
+  if (!loading && locked) {
+    return (
+      <div className="min-h-screen pt-24 pb-16 flex items-center justify-center px-4">
+        <div className="glass-card p-8 max-w-md w-full space-y-6 border border-white/[0.1]">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-text-primary">Admin Console Locked</h1>
+              <p className="text-xs text-text-muted">Owner authentication required to view users &amp; traffic</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleUnlock} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-text-muted mb-1">Admin Passkey</label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={passkey}
+                  onChange={(e) => setPasskey(e.target.value)}
+                  placeholder="Enter admin passkey..."
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-sm text-text-primary focus:outline-none focus:border-brand-500/50"
+                />
+              </div>
+              {authError && <p className="text-xs text-bear mt-1">{authError}</p>}
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 font-semibold text-sm text-white shadow-glow-blue transition-all"
+            >
+              Unlock Console
+            </button>
+          </form>
+
+          <div className="relative flex items-center justify-center">
+            <div className="border-t border-white/[0.08] w-full" />
+            <span className="px-2.5 text-[10px] uppercase tracking-wider text-text-muted shrink-0">or</span>
+            <div className="border-t border-white/[0.08] w-full" />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAuthModal(true)}
+            className="w-full py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-text-primary transition-all"
+          >
+            Sign In with Owner Account
+          </button>
+        </div>
+
+        <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen pt-24 pb-16">

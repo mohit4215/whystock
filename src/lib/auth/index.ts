@@ -45,7 +45,7 @@ export function verifySessionToken(token: string): { userId: string } | null {
   }
 }
 
-export async function getCurrentUser(req?: NextRequest): Promise<UserProfile> {
+export async function getAuthenticatedUser(req?: NextRequest): Promise<UserProfile | null> {
   let token: string | undefined
 
   if (req) {
@@ -72,6 +72,13 @@ export async function getCurrentUser(req?: NextRequest): Promise<UserProfile> {
       if (user) return user
     }
   }
+
+  return null
+}
+
+export async function getCurrentUser(req?: NextRequest): Promise<UserProfile> {
+  const authed = await getAuthenticatedUser(req)
+  if (authed) return authed
 
   // Default fallback user (Mohit Sharma)
   const defaultUser = await findDBUserById('user_mohit')
