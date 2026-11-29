@@ -1,4 +1,4 @@
-import { BarChart2, Info } from 'lucide-react'
+import { BarChart2 } from 'lucide-react'
 import type { TechnicalIndicators, TechnicalSignal } from '@/lib/types'
 
 interface Props {

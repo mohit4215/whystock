@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { PieChart, Sparkles, Plus, Trash2, X, RefreshCw, TrendingUp, TrendingDown, ShieldAlert, ArrowUpRight, User } from 'lucide-react'
+import { PieChart, Plus, Trash2, X, RefreshCw, TrendingUp, TrendingDown, User } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'

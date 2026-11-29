@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Eye, Plus, Star, Trash2, Bell, Search, X, RefreshCw, Sparkles, TrendingUp, TrendingDown, User, Send } from 'lucide-react'
+import { Eye, Plus, Star, Trash2, Bell, Search, X, RefreshCw, TrendingUp, TrendingDown, User } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'
@@ -82,7 +82,6 @@ export function WatchlistClient() {
         body: JSON.stringify({ symbol }),
       })
       if (res.ok) {
-        const data = await res.json()
         setItems((prev) =>
           prev.map((i) => (i.symbol === symbol ? { ...i, alertActive: !i.alertActive } : i))
         )

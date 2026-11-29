@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { X, User, Mail, Lock, Shield, ArrowRight, CheckCircle2, Briefcase, Zap } from 'lucide-react'
+import { X, Mail, Lock, Shield, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { TradingStyle } from '@/lib/auth/types'
 

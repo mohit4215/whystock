@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { marketData } from '@/lib/market-data'
 import { getMockSectorHeatmap } from '@/lib/market-data/mock-data'
-import { TrendingUp, TrendingDown, Activity, Zap, Layers } from 'lucide-react'
+import { TrendingUp, TrendingDown, Layers } from 'lucide-react'
 import Link from 'next/link'
 
 export const metadata: Metadata = {

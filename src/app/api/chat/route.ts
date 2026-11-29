@@ -6,7 +6,7 @@ import { getMockStockData } from '@/lib/market-data/mock-data'
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const { messages, symbol, stockName } = body
+    const { messages, symbol } = body
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return NextResponse.json({ error: 'Messages array is required' }, { status: 400 })

@@ -1,14 +1,14 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { Settings, User, Bell, Key, Shield, LogOut, RefreshCw, CheckCircle, Wallet, ArrowRight, Send } from 'lucide-react'
+import { Settings, User, Bell, Key, LogOut, RefreshCw, CheckCircle, Send } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { AuthModal } from '@/components/auth/AuthModal'
 import { AlertConfigModal } from '@/components/alerts/AlertConfigModal'
 import toast from 'react-hot-toast'
 
 export default function SettingsPage() {
-  const { user, logout, switchUser } = useAuth()
+  const { user, logout } = useAuth()
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showAlertModal, setShowAlertModal] = useState(false)
 

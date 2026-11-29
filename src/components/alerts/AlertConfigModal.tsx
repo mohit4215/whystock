@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { X, Bell, Send, CheckCircle2, AlertTriangle, ShieldCheck, HelpCircle, ExternalLink, RefreshCw, Zap } from 'lucide-react'
+import { X, Bell, Send, ExternalLink, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { UserAlertConfig, DEFAULT_ALERT_CONFIG } from '@/lib/alerts/types'
 
@@ -12,7 +12,6 @@ interface Props {
 
 export function AlertConfigModal({ isOpen, onClose }: Props) {
   const [config, setConfig] = useState<UserAlertConfig>(DEFAULT_ALERT_CONFIG)
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -25,7 +24,6 @@ export function AlertConfigModal({ isOpen, onClose }: Props) {
           if (data.config) setConfig(data.config)
         })
         .catch(() => {})
-        .finally(() => setLoading(false))
     }
   }, [isOpen])
 

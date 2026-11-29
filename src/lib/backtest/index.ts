@@ -124,7 +124,6 @@ export function runStrategyBacktest(
 
   for (let i = startIndex; i < valid.length; i++) {
     const bar = valid[i]
-    const prev = valid[i - 1]
     const localATR = calculateATR(valid.slice(Math.max(0, i - 20), i + 1), 14) || bar.close * 0.02
 
     if (inPosition) {

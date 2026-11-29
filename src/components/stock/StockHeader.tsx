@@ -2,7 +2,7 @@
 
 import { TrendingUp, TrendingDown, Star, Bell, Share2, RefreshCw } from 'lucide-react'
 import type { StockQuote } from '@/lib/types'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 
 interface Props { quote: StockQuote }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { MessageCircle, Send, User, Sparkles, Bot } from 'lucide-react'
+import { MessageCircle, Send, User, Sparkles } from 'lucide-react'
 import { clsx } from 'clsx'
 
 interface Message {

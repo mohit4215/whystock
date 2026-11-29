@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Zap, X, Copy, ExternalLink, ShieldCheck, Check, ArrowRight, DollarSign } from 'lucide-react'
+import { Zap, X, Copy, ExternalLink, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   OrderPayload,

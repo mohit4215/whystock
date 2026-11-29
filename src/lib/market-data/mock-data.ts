@@ -1,5 +1,5 @@
 import type {
-  StockQuote, OHLCV, TechnicalIndicators, TechnicalSignal, ChartPattern,
+  OHLCV, TechnicalIndicators, TechnicalSignal, ChartPattern,
   NewsItem, OptionsData, DeliveryData, FundamentalsData, SectorData,
   PeerComparison, AIAnalysis, FullStockData, MarketOverview,
   SectorHeatmapItem, ScannerResult, AIMarketSummary

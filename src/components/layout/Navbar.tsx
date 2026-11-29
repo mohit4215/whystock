@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Search, TrendingUp, BarChart2, Eye, Zap, Menu, X, User, Camera, Command, GraduationCap, Shield } from 'lucide-react'
+import { Search, TrendingUp, BarChart2, Eye, Zap, Menu, X, User, Camera, Command, GraduationCap } from 'lucide-react'
 import { clsx } from 'clsx'
 import { ScreenshotAnalysisModal } from '@/components/modals/ScreenshotAnalysisModal'
 import { KeyboardShortcutsModal } from '@/components/modals/KeyboardShortcutsModal'

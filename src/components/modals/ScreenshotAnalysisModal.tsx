@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Upload, Image as ImageIcon, Sparkles, X, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Upload, Sparkles, X, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 interface Props {
@@ -10,7 +10,6 @@ interface Props {
 }
 
 export function ScreenshotAnalysisModal({ isOpen, onClose }: Props) {
-  const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<string | null>(null)
@@ -20,7 +19,6 @@ export function ScreenshotAnalysisModal({ isOpen, onClose }: Props) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0]
     if (selected) {
-      setFile(selected)
       const reader = new FileReader()
       reader.onloadend = () => setPreview(reader.result as string)
       reader.readAsDataURL(selected)
@@ -83,7 +81,7 @@ export function ScreenshotAnalysisModal({ isOpen, onClose }: Props) {
             <div className="relative rounded-2xl overflow-hidden border border-white/[0.1] max-h-56 bg-black flex items-center justify-center">
               <img src={preview} alt="Upload preview" className="max-h-56 object-contain" />
               <button
-                onClick={() => { setFile(null); setPreview(null); setResult(null); }}
+                onClick={() => { setPreview(null); setResult(null); }}
                 className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80"
               >
                 <X className="w-4 h-4" />

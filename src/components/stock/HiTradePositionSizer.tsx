@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ShieldCheck, Calculator, AlertTriangle, Target, Info, Sparkles, Zap, ArrowRight } from 'lucide-react'
+import { Calculator, Target, Sparkles, Zap, ArrowRight } from 'lucide-react'
 import type { TechnicalIndicators } from '@/lib/types'
 import { BrokerExecutionModal } from './BrokerExecutionModal'
 import { useAuth } from '@/contexts/AuthContext'

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, TrendingUp, ArrowRight, Sparkles } from 'lucide-react'
+import { Search, ArrowRight, Sparkles } from 'lucide-react'
 import { motion } from 'framer-motion'
 
 const SUGGESTIONS = [
