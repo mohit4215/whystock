@@ -275,9 +275,50 @@ export async function saveDBUser(user: UserProfile): Promise<UserProfile> {
 
 // ─── Watchlist Operations ───────────────────────────────────────────────────
 
+async function ensureSupabaseProfile(uid: string) {
+  const sb = getSupabaseAdmin()
+  if (!sb) return
+  const existing = await findDBUserById(uid)
+  if (!existing) {
+    const def = DEFAULT_USERS.find((u) => u.id === uid) || {
+      id: uid,
+      name: 'Trader',
+      email: `${uid}@stocklens.ai`,
+      role: 'trader' as const,
+      tradingStyle: 'swing' as const,
+      defaultCapital: 500000,
+      riskPerTradePct: 2.0,
+      preferredBroker: 'zerodha' as const,
+      createdAt: new Date().toISOString(),
+    }
+    await saveDBUser(def)
+  }
+}
+
 export async function getDBWatchlist(userId?: string): Promise<DBWatchlistItem[]> {
+  const uid = userId || 'user_mohit'
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from('watchlists')
+        .select('*')
+        .eq('user_id', uid)
+        .order('added_at', { ascending: false })
+      if (!error && data) {
+        return data.map((r: any) => ({
+          symbol: r.symbol,
+          name: r.name,
+          targetPrice: r.target_price ? Number(r.target_price) : undefined,
+          stopLoss: r.stop_loss ? Number(r.stop_loss) : undefined,
+          alertActive: Boolean(r.alert_active),
+          addedAt: r.added_at,
+        }))
+      }
+    } catch {}
+  }
   const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const { tenant } = resolveTenant(store, uid)
   return tenant.watchlist
 }
 
@@ -290,10 +331,30 @@ export async function addToDBWatchlist(
   },
   userId?: string
 ): Promise<DBWatchlistItem[]> {
-  const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const uid = userId || 'user_mohit'
   const cleanSymbol = item.symbol.trim().toUpperCase()
-
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await ensureSupabaseProfile(uid)
+      await sb.from('watchlists').upsert(
+        {
+          user_id: uid,
+          symbol: cleanSymbol,
+          name: item.name,
+          target_price: item.targetPrice ?? null,
+          stop_loss: item.stopLoss ?? null,
+          alert_active: true,
+        },
+        { onConflict: 'user_id,symbol' }
+      )
+      return getDBWatchlist(uid)
+    } catch (err) {
+      console.warn('Supabase addToDBWatchlist fallback:', err)
+    }
+  }
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, uid)
   const existingIdx = tenant.watchlist.findIndex((w) => w.symbol === cleanSymbol)
   const entry: DBWatchlistItem = {
     symbol: cleanSymbol,
@@ -315,18 +376,46 @@ export async function addToDBWatchlist(
 }
 
 export async function removeFromDBWatchlist(symbol: string, userId?: string): Promise<DBWatchlistItem[]> {
-  const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const uid = userId || 'user_mohit'
   const clean = symbol.trim().toUpperCase()
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await sb.from('watchlists').delete().eq('user_id', uid).eq('symbol', clean)
+      return getDBWatchlist(uid)
+    } catch {}
+  }
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, uid)
   tenant.watchlist = tenant.watchlist.filter((w) => w.symbol !== clean)
   saveStore(store)
   return tenant.watchlist
 }
 
 export async function toggleDBWatchlistAlert(symbol: string, userId?: string): Promise<DBWatchlistItem[]> {
-  const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const uid = userId || 'user_mohit'
   const clean = symbol.trim().toUpperCase()
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data } = await sb
+        .from('watchlists')
+        .select('alert_active')
+        .eq('user_id', uid)
+        .eq('symbol', clean)
+        .maybeSingle()
+      if (data) {
+        await sb
+          .from('watchlists')
+          .update({ alert_active: !data.alert_active })
+          .eq('user_id', uid)
+          .eq('symbol', clean)
+        return getDBWatchlist(uid)
+      }
+    } catch {}
+  }
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, uid)
   tenant.watchlist = tenant.watchlist.map((w) =>
     w.symbol === clean ? { ...w, alertActive: !w.alertActive } : w
   )
@@ -337,8 +426,29 @@ export async function toggleDBWatchlistAlert(symbol: string, userId?: string): P
 // ─── Portfolio Operations ───────────────────────────────────────────────────
 
 export async function getDBHoldings(userId?: string): Promise<DBHolding[]> {
+  const uid = userId || 'user_mohit'
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from('holdings')
+        .select('*')
+        .eq('user_id', uid)
+        .order('added_at', { ascending: false })
+      if (!error && data) {
+        return data.map((r: any) => ({
+          symbol: r.symbol,
+          name: r.name,
+          qty: Number(r.qty),
+          avgCost: Number(r.avg_cost),
+          sector: r.sector || 'General',
+          addedAt: r.added_at,
+        }))
+      }
+    } catch {}
+  }
   const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const { tenant } = resolveTenant(store, uid)
   return tenant.holdings
 }
 
@@ -352,10 +462,45 @@ export async function addDBHolding(
   },
   userId?: string
 ): Promise<DBHolding[]> {
-  const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const uid = userId || 'user_mohit'
   const cleanSymbol = holding.symbol.trim().toUpperCase()
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await ensureSupabaseProfile(uid)
+      const { data: existing } = await sb
+        .from('holdings')
+        .select('*')
+        .eq('user_id', uid)
+        .eq('symbol', cleanSymbol)
+        .maybeSingle()
 
+      if (existing) {
+        const totalQty = Number(existing.qty) + holding.qty
+        const totalCost = Number(existing.qty) * Number(existing.avg_cost) + holding.qty * holding.avgCost
+        const newAvg = totalQty > 0 ? +(totalCost / totalQty).toFixed(2) : holding.avgCost
+        await sb
+          .from('holdings')
+          .update({ qty: totalQty, avg_cost: newAvg, updated_at: new Date().toISOString() })
+          .eq('user_id', uid)
+          .eq('symbol', cleanSymbol)
+      } else {
+        await sb.from('holdings').insert({
+          user_id: uid,
+          symbol: cleanSymbol,
+          name: holding.name,
+          qty: holding.qty,
+          avg_cost: holding.avgCost,
+          sector: holding.sector || 'General',
+        })
+      }
+      return getDBHoldings(uid)
+    } catch (err) {
+      console.warn('Supabase addDBHolding fallback:', err)
+    }
+  }
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, uid)
   const existingIdx = tenant.holdings.findIndex((h) => h.symbol === cleanSymbol)
   if (existingIdx >= 0) {
     const existing = tenant.holdings[existingIdx]
@@ -383,9 +528,17 @@ export async function addDBHolding(
 }
 
 export async function removeDBHolding(symbol: string, userId?: string): Promise<DBHolding[]> {
-  const store = ensureStore()
-  const { tenant } = resolveTenant(store, userId)
+  const uid = userId || 'user_mohit'
   const clean = symbol.trim().toUpperCase()
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await sb.from('holdings').delete().eq('user_id', uid).eq('symbol', clean)
+      return getDBHoldings(uid)
+    } catch {}
+  }
+  const store = ensureStore()
+  const { tenant } = resolveTenant(store, uid)
   tenant.holdings = tenant.holdings.filter((h) => h.symbol !== clean)
   saveStore(store)
   return tenant.holdings
