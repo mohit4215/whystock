@@ -2,6 +2,19 @@ import fs from 'fs'
 import path from 'path'
 import { UserProfile } from '@/lib/auth/types'
 import { UserAlertConfig, AlertPayload, DEFAULT_ALERT_CONFIG } from '@/lib/alerts/types'
+import { getSupabaseAdmin, isCloudDatabaseEnabled } from './supabase'
+
+export interface TrafficEvent {
+  id: string
+  userId?: string
+  userName?: string
+  sessionId: string
+  path: string
+  eventType: 'page_view' | 'user_signup' | 'user_login' | 'stock_view' | 'ai_query' | 'backtest_run' | 'broker_click'
+  symbol?: string
+  userAgent?: string
+  createdAt: string
+}
 
 export interface DBWatchlistItem {
   symbol: string
@@ -31,6 +44,7 @@ export interface UserStorage {
 interface MultiTenantStore {
   users: UserProfile[]
   tenants: Record<string, UserStorage>
+  trafficEvents?: TrafficEvent[]
 }
 
 const DATA_DIR = process.env.VERCEL ? path.join('/tmp', 'data') : path.join(process.cwd(), 'data')
@@ -173,22 +187,78 @@ function resolveTenant(store: MultiTenantStore, userId?: string): { userId: stri
 
 // ─── User Management ────────────────────────────────────────────────────────
 
+function mapSupabaseProfile(row: any): UserProfile {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role || 'trader',
+    tradingStyle: row.trading_style || 'swing',
+    defaultCapital: Number(row.default_capital) || 500000,
+    riskPerTradePct: Number(row.risk_per_trade_pct) || 2.0,
+    preferredBroker: row.preferred_broker || 'zerodha',
+    createdAt: row.created_at || new Date().toISOString(),
+    passwordHash: row.password_hash || undefined,
+  }
+}
+
 export async function getDBUsers(): Promise<UserProfile[]> {
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false })
+      if (!error && data && data.length > 0) return data.map(mapSupabaseProfile)
+    } catch {}
+  }
   const store = ensureStore()
   return store.users
 }
 
 export async function findDBUserById(id: string): Promise<UserProfile | null> {
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle()
+      if (!error && data) return mapSupabaseProfile(data)
+    } catch {}
+  }
   const store = ensureStore()
   return store.users.find(u => u.id === id) || null
 }
 
 export async function findDBUserByEmail(email: string): Promise<UserProfile | null> {
+  const cleanEmail = email.trim().toLowerCase()
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb.from('profiles').select('*').ilike('email', cleanEmail).maybeSingle()
+      if (!error && data) return mapSupabaseProfile(data)
+    } catch {}
+  }
   const store = ensureStore()
-  return store.users.find(u => u.email.toLowerCase() === email.trim().toLowerCase()) || null
+  return store.users.find(u => u.email.toLowerCase() === cleanEmail) || null
 }
 
 export async function saveDBUser(user: UserProfile): Promise<UserProfile> {
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await sb.from('profiles').upsert({
+        id: user.id,
+        email: user.email.toLowerCase().trim(),
+        name: user.name,
+        password_hash: user.passwordHash || null,
+        role: user.role,
+        trading_style: user.tradingStyle,
+        default_capital: user.defaultCapital,
+        risk_per_trade_pct: user.riskPerTradePct,
+        preferred_broker: user.preferredBroker,
+        last_active_at: new Date().toISOString(),
+      })
+    } catch (err) {
+      console.warn('Supabase saveDBUser fallback to local:', err)
+    }
+  }
   const store = ensureStore()
   const idx = store.users.findIndex(u => u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase())
   if (idx >= 0) {
@@ -356,4 +426,120 @@ export async function addDBAlertToHistory(alert: AlertPayload, userId?: string):
   }
   saveStore(store)
   return tenant.alertHistory
+}
+
+// ─── Traffic & User Analytics Operations ────────────────────────────────────
+
+export async function recordTrafficEvent(
+  event: Omit<TrafficEvent, 'id' | 'createdAt'>
+): Promise<void> {
+  const entry: TrafficEvent = {
+    ...event,
+    id: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    createdAt: new Date().toISOString(),
+  }
+
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      await sb.from('traffic_events').insert({
+        id: entry.id,
+        user_id: entry.userId || null,
+        user_name: entry.userName || null,
+        session_id: entry.sessionId,
+        path: entry.path,
+        event_type: entry.eventType,
+        symbol: entry.symbol || null,
+        user_agent: entry.userAgent || null,
+        created_at: entry.createdAt,
+      })
+    } catch {}
+  }
+
+  const store = ensureStore()
+  if (!store.trafficEvents) store.trafficEvents = []
+  store.trafficEvents.unshift(entry)
+  if (store.trafficEvents.length > 500) {
+    store.trafficEvents = store.trafficEvents.slice(0, 500)
+  }
+  saveStore(store)
+}
+
+export async function getAnalyticsSummary() {
+  const users = await getDBUsers()
+  const store = ensureStore()
+
+  let events: TrafficEvent[] = store.trafficEvents || []
+  const sb = getSupabaseAdmin()
+  if (sb) {
+    try {
+      const { data, error } = await sb
+        .from('traffic_events')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(300)
+      if (!error && data) {
+        events = data.map((r: any) => ({
+          id: r.id,
+          userId: r.user_id,
+          userName: r.user_name,
+          sessionId: r.session_id,
+          path: r.path,
+          eventType: r.event_type,
+          symbol: r.symbol,
+          userAgent: r.user_agent,
+          createdAt: r.created_at,
+        }))
+      }
+    } catch {}
+  }
+
+  const now = Date.now()
+  const last24h = events.filter((e) => now - new Date(e.createdAt).getTime() <= 86400000)
+  const uniqueSessions = new Set(events.map((e) => e.sessionId)).size
+  const uniqueSessions24h = new Set(last24h.map((e) => e.sessionId)).size
+
+  // Top Pages
+  const pageCounts: Record<string, number> = {}
+  const symbolCounts: Record<string, number> = {}
+  for (const e of events) {
+    pageCounts[e.path] = (pageCounts[e.path] || 0) + 1
+    if (e.symbol) {
+      symbolCounts[e.symbol] = (symbolCounts[e.symbol] || 0) + 1
+    }
+  }
+
+  const topPages = Object.entries(pageCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([path, views]) => ({ path, views }))
+
+  const topStocks = Object.entries(symbolCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([symbol, views]) => ({ symbol, views }))
+
+  // Safe user list (strip passwordHash)
+  const safeUsers = users.map((u) => {
+    const { passwordHash, ...rest } = u
+    const tenant = store.tenants[u.id]
+    return {
+      ...rest,
+      watchlistCount: tenant?.watchlist?.length || 0,
+      holdingsCount: tenant?.holdings?.length || 0,
+    }
+  })
+
+  return {
+    databaseMode: isCloudDatabaseEnabled() ? 'Supabase PostgreSQL (Cloud)' : 'Local Persistent Store',
+    totalUsers: safeUsers.length,
+    totalEvents: events.length,
+    events24h: last24h.length,
+    uniqueVisitors: uniqueSessions,
+    uniqueVisitors24h: uniqueSessions24h,
+    topPages,
+    topStocks,
+    users: safeUsers,
+    recentEvents: events.slice(0, 25),
+  }
 }

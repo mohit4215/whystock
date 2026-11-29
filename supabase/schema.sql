@@ -7,23 +7,38 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- 2. User Profiles Table (extends Supabase auth.users or standalone NextAuth)
 CREATE TABLE IF NOT EXISTS public.profiles (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id TEXT PRIMARY KEY,
     email TEXT UNIQUE NOT NULL,
     name TEXT NOT NULL,
+    password_hash TEXT,
     role TEXT DEFAULT 'trader' CHECK (role IN ('trader', 'pro', 'admin')),
     avatar_url TEXT,
     trading_style TEXT DEFAULT 'swing' CHECK (trading_style IN ('swing', 'intraday', 'positional')),
     default_capital NUMERIC(12, 2) DEFAULT 500000.00,
     risk_per_trade_pct NUMERIC(4, 2) DEFAULT 2.00,
     preferred_broker TEXT DEFAULT 'zerodha' CHECK (preferred_broker IN ('zerodha', 'upstox', 'groww', 'dhan')),
+    last_active_at TIMESTAMPTZ DEFAULT NOW(),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 6. Traffic & User Activity Analytics Table
+CREATE TABLE IF NOT EXISTS public.traffic_events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    session_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    event_type TEXT NOT NULL DEFAULT 'page_view',
+    symbol TEXT,
+    user_agent TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 3. Watchlists Table
 CREATE TABLE IF NOT EXISTS public.watchlists (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     symbol TEXT NOT NULL,
     name TEXT NOT NULL,
     target_price NUMERIC(10, 2),
@@ -36,7 +51,7 @@ CREATE TABLE IF NOT EXISTS public.watchlists (
 -- 4. Holdings / Portfolio Table
 CREATE TABLE IF NOT EXISTS public.holdings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     symbol TEXT NOT NULL,
     name TEXT NOT NULL,
     qty INTEGER NOT NULL CHECK (qty > 0),
@@ -50,7 +65,7 @@ CREATE TABLE IF NOT EXISTS public.holdings (
 -- 5. Trade Execution Journal / Audit Log
 CREATE TABLE IF NOT EXISTS public.trade_orders (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     symbol TEXT NOT NULL,
     transaction_type TEXT NOT NULL CHECK (transaction_type IN ('BUY', 'SELL')),
     product_type TEXT NOT NULL CHECK (product_type IN ('CNC', 'MIS')),
@@ -67,6 +82,8 @@ CREATE INDEX IF NOT EXISTS idx_watchlists_user_id ON public.watchlists(user_id);
 CREATE INDEX IF NOT EXISTS idx_watchlists_symbol ON public.watchlists(symbol);
 CREATE INDEX IF NOT EXISTS idx_holdings_user_id ON public.holdings(user_id);
 CREATE INDEX IF NOT EXISTS idx_trade_orders_user_id ON public.trade_orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_traffic_created_at ON public.traffic_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_traffic_user_id ON public.traffic_events(user_id);
 
 -- 7. Row Level Security (RLS)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;

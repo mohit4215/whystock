@@ -12,7 +12,7 @@ interface AuthModalProps {
 
 export function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const { user, demoAccounts, switchUser, login, register } = useAuth()
-  const [tab, setTab] = useState<'switch' | 'login' | 'register'>('switch')
+  const [tab, setTab] = useState<'login' | 'register' | 'switch'>('login')
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState('')
@@ -86,14 +86,6 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Tab Switcher */}
         <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl mt-4 text-xs font-semibold">
           <button
-            onClick={() => setTab('switch')}
-            className={`py-2 rounded-lg transition-all ${
-              tab === 'switch' ? 'bg-brand-500 text-white shadow-glow-blue' : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            ⚡ Switch Account
-          </button>
-          <button
             onClick={() => setTab('login')}
             className={`py-2 rounded-lg transition-all ${
               tab === 'login' ? 'bg-brand-500 text-white shadow-glow-blue' : 'text-text-muted hover:text-text-primary'
@@ -108,6 +100,14 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps) {
             }`}
           >
             Create Account
+          </button>
+          <button
+            onClick={() => setTab('switch')}
+            className={`py-2 rounded-lg transition-all ${
+              tab === 'switch' ? 'bg-brand-500 text-white shadow-glow-blue' : 'text-text-muted hover:text-text-primary'
+            }`}
+          >
+            ⚡ Demo Profiles
           </button>
         </div>
 

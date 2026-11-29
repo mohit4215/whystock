@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { registerNewUser, SESSION_COOKIE_NAME } from '@/lib/auth'
+import { recordTrafficEvent } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +21,15 @@ export async function POST(req: NextRequest) {
       defaultCapital: defaultCapital ? Number(defaultCapital) : undefined,
       riskPerTradePct: riskPerTradePct ? Number(riskPerTradePct) : undefined,
       preferredBroker,
+    })
+
+    await recordTrafficEvent({
+      userId: user.id,
+      userName: user.name,
+      sessionId: req.cookies.get('stocklens_vid')?.value || user.id,
+      path: '/register',
+      eventType: 'user_signup',
+      userAgent: req.headers.get('user-agent') || undefined,
     })
 
     const { passwordHash, ...safeUser } = user

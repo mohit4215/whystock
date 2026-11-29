@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateUser, SESSION_COOKIE_NAME } from '@/lib/auth'
+import { recordTrafficEvent } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +15,15 @@ export async function POST(req: NextRequest) {
 
     const { user, token } = await authenticateUser(email, password)
     const { passwordHash, ...safeUser } = user
+
+    await recordTrafficEvent({
+      userId: user.id,
+      userName: user.name,
+      sessionId: req.cookies.get('stocklens_vid')?.value || user.id,
+      path: '/login',
+      eventType: 'user_login',
+      userAgent: req.headers.get('user-agent') || undefined,
+    })
 
     const res = NextResponse.json({ success: true, user: safeUser, token })
     res.cookies.set(SESSION_COOKIE_NAME, token, {
