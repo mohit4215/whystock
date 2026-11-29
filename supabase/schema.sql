@@ -94,20 +94,20 @@ ALTER TABLE public.trade_orders ENABLE ROW LEVEL SECURITY;
 -- 8. RLS Policies (Users can only read and mutate their own data)
 CREATE POLICY "Users can view own profile" 
     ON public.profiles FOR SELECT 
-    USING (auth.uid() = id);
+    USING (auth.uid()::text = id);
 
 CREATE POLICY "Users can update own profile" 
     ON public.profiles FOR UPDATE 
-    USING (auth.uid() = id);
+    USING (auth.uid()::text = id);
 
 CREATE POLICY "Users can access own watchlists" 
     ON public.watchlists FOR ALL 
-    USING (auth.uid() = user_id);
+    USING (auth.uid()::text = user_id);
 
 CREATE POLICY "Users can access own holdings" 
     ON public.holdings FOR ALL 
-    USING (auth.uid() = user_id);
+    USING (auth.uid()::text = user_id);
 
 CREATE POLICY "Users can access own orders" 
     ON public.trade_orders FOR ALL 
-    USING (auth.uid() = user_id);
+    USING (auth.uid()::text = user_id);
