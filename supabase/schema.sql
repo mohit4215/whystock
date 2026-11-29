@@ -111,3 +111,9 @@ CREATE POLICY "Users can access own holdings"
 CREATE POLICY "Users can access own orders" 
     ON public.trade_orders FOR ALL 
     USING (auth.uid()::text = user_id);
+
+-- 9. Grant API Role Permissions (Required for PostgREST / service_role access)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT SELECT, INSERT ON public.traffic_events TO anon;
